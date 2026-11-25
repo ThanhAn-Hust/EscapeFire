@@ -135,6 +135,15 @@ Nguyên tắc: **AI chỉ làm những việc mà luật cứng làm kém, và m
 
 ---
 
+## 3b. Cơ sở lý thuyết EdTech (bổ sung sau buổi 19/11)
+
+Từ 10 lý thuyết đã sàng lọc, chọn 3 lý thuyết làm nền và cài đặt vào bài dập lửa (chi tiết: `docs/edtech_theories.md`):
+1. **Học qua trải nghiệm (Kolb, 1984):** diễn tập → AAR nhìn lại → luật PCCC có nguồn → làm lại / màn tiếp theo.
+2. **Giàn giáo trong vùng phát triển gần (Vygotsky, 1978; Wood, Bruner & Ross, 1976):** Mentor gợi ý tăng dần (hỏi → nói → làm sáng vật → dẫn đường), rút dần từ Có hướng dẫn tới Sát hạch.
+3. **Học đến thành thạo + truy vết tri thức (Bloom, 1968; Corbett & Anderson, 1994):** 12 kỹ năng PCCC, mô hình BKT, AI nhắm kỹ năng yếu, mở màn theo thứ tự.
+
+Tự nhớ lại, tải nhận thức và học từ thất bại được dùng như kỹ thuật phụ. Luyện chịu áp lực và dòng chảy không chọn vì chưa đo được trong phạm vi đồ án.
+
 ## 4. Việc tiếp theo và cần thầy cho ý kiến
 
 1. **Thầy duyệt giao thức đánh giá:** bảng hành vi chấm bài chuyển giao đã đủ chưa, cỡ mẫu pilot bao nhiêu.
