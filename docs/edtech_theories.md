@@ -31,9 +31,9 @@ Ba lý thuyết được chọn bổ trợ cho nhau thành một vòng học kh�
 | Trải nghiệm cụ thể | Ván diễn tập VR: dập lửa bằng PASS, ngắt điện, cứu người, thoát nạn | `LabProgressiveScenarioController`, khoá học 6 màn |
 | Quan sát phản tư | AAR: điểm từng mục, đường đi trên bản đồ (đỏ là chỗ đứng trong khói), ĐẠT/CHƯA từng kỹ năng | `AARController`, `TrajectoryView` |
 | Khái quát hoá | Mỗi lỗi gắn với một luật PCCC có nguồn; nhận xét gợi mở (Socratic) | `PcccRules.json`, `AfterActionReport` |
-| Thử nghiệm chủ động | Làm lại, màn tiếp theo, phòng lạ do AI tạo | `AARController.Retry` / `NextLevel`, V4 |
+| Thử nghiệm chủ động | Làm lại, màn tiếp theo, phòng lạ (giảng viên mô tả hoặc phòng mẫu) | `AARController.Retry` / `NextLevel`, `TeacherRoom` |
 
-**Còn thiếu:** phản tư mới chỉ là đọc kết quả, người học chưa phải tự nghĩ. **Sẽ thêm:** trước khi xem điểm, người học tự đánh giá "bước nào mình làm chưa đúng?", rồi so với kết quả thật.
+**Tự đánh giá (đã thêm 07/12):** trước khi xem điểm, người học chọn bước mình nghĩ làm chưa đúng; điểm, nút, biểu đồ và bản đồ ẩn cho tới lúc đó. Sau đó hiện mức khớp với kết quả thật và lưu lại (`SelfAssessment`, `SelfAssessmentStore`).
 
 ### 2.2 Giàn giáo trong vùng phát triển gần (Vygotsky, 1978; Wood, Bruner & Ross, 1976)
 
@@ -43,18 +43,18 @@ Ba lý thuyết được chọn bổ trợ cho nhau thành một vòng học kh�
 | Chia nhỏ nhiệm vụ | Mỗi lần một việc, phụ đề trước mắt | `GuidedCoach`, `ViewSubtitle` |
 | Rút dần hỗ trợ | Bài giảng → Có hướng dẫn → Sát hạch (không gợi ý); khoá học từ thùng rác cháy tới sát hạch tổng hợp | `Course.json`, `TrainingMode` |
 
-**Còn thiếu:** mốc 8/16/24 giây đang cố định cho mọi người, nên chưa rút hỗ trợ **theo từng người**. **Sẽ thêm:** kỹ năng đã thành thạo thì chỉ hỏi, không chỉ đường; kỹ năng còn yếu thì gợi ý sớm hơn. Mức gợi ý đã cần đến được ghi vào AAR.
+**Theo từng người (đã thêm 07/12):** kỹ năng vừa làm sai được gợi ý sau 4/8/12 giây, bình thường 8/16/24, đã thành thạo 24/48/72 (không tắt hẳn để không ai bị kẹt). Làm đúng sau gợi ý là bằng chứng yếu hơn trong mô hình kỹ năng; mức gợi ý đã cần được ghi vào AAR (`Scaffolding`). Các con số là giả định thiết kế, chưa hiệu chỉnh bằng dữ liệu.
 
 ### 2.3 Học đến thành thạo + truy vết tri thức (Bloom, 1968; Corbett & Anderson, 1994)
 
 | Thành phần | Trong EscapeFire | Đã có trong code |
 | :--- | :--- | :--- |
 | Mục tiêu chia thành kỹ năng nhỏ | 12 kỹ năng PCCC R01–R12, mỗi kỹ năng có luật và nguồn | `PcccRules.json` |
-| Ước lượng mức thành thạo từ hành vi | Mô hình BKT, cập nhật từ bài giảng, diễn tập, trắc nghiệm, phòng sinh | `SkillModel`, `SkillStore`, `SkillEvidence` |
+| Ước lượng mức thành thạo từ hành vi | Mô hình BKT, cập nhật từ diễn tập, trắc nghiệm, phòng sinh (bài giảng chưa ghi vào mô hình) | `SkillModel`, `SkillStore`, `SkillEvidence` |
 | Luyện bổ sung đúng chỗ yếu | AI đạo diễn ưu tiên thử thách luyện kỹ năng yếu; trắc nghiệm chỉ ra cần ôn ở đâu | `MicroAIGovernor`, Challenge Composer, `FinalQuizController` |
-| Chỉ đi tiếp khi đạt chuẩn | Màn sau chỉ mở khi qua màn trước; xếp sao | `Course.Unlocked` |
+| Chỉ đi tiếp khi đạt chuẩn | Màn sau mở khi qua màn trước và thành thạo các kỹ năng đo được của màn đó; xếp sao | `Course.Unlocked` |
 
-**Còn thiếu:** mở màn mới đang dựa trên "qua màn" (điểm), chưa dựa trên **mức thành thạo các kỹ năng của màn**. **Sẽ thêm:** màn đạt chuẩn khi các kỹ năng của màn đạt ngưỡng thành thạo; chưa đạt thì game gợi ý ôn đúng trạm hoặc luyện lại.
+**Mở màn theo kỹ năng (đã thêm 07/12):** ngưỡng 0,85, chỉ xét kỹ năng màn đó đo được (phòng sinh: R03; ván Lab: R01–R04, R07–R10); chưa đạt thì game nói rõ cần làm đúng thêm gì và ôn trạm nào; đã mở thì không khoá lại. Chưa có người học thật nào thử, nên chưa biết ngưỡng này có quá khắt khe không.
 
 ## 3. Cách chứng minh lý thuyết có tác dụng
 

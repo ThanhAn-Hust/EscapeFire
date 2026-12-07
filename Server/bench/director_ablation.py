@@ -1,7 +1,7 @@
-"""V4.7 ablation: hard-coded rules vs LLM picking one enum (baseline) vs LLM composing pieces.
+"""V4.7 ablation: hard-coded rules (plain, and weak skills first) vs LLM picking one enum (baseline) vs LLM composing.
 
 Simulates N calm learners (each a drill of several director turns with varied telemetry: zone, held item, power,
-CF) and feeds the same telemetry to the three director modes. The "headset" accepts what passes Tier-1 and updates
+CF) and feeds the same telemetry to every director mode. The "headset" accepts what passes Tier-1 and updates
 prior challenges / pieces / blocked routes exactly like EdgeDirectorClient does.
 
 Metrics per mode:
@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from escapefire_edge import catalog  # noqa: E402
 from escapefire_edge.challenge import directive_skills  # noqa: E402
-from escapefire_edge.director import Director  # noqa: E402
+from escapefire_edge.director import MODES, Director  # noqa: E402
 from escapefire_edge.llm import OllamaClient  # noqa: E402
 from escapefire_edge.schema import MAINTAIN, ChallengeMessage, TelemetryMessage  # noqa: E402
 
@@ -87,7 +87,7 @@ async def run_mode(mode: str, llm, drills: int, turns: int, seed: int) -> dict:
             started = time.perf_counter()
             msg = await director.decide(telemetry_for(d, t, state, rng))
             latencies.append((time.perf_counter() - started) * 1000.0)
-            if mode != "rules":
+            if not mode.startswith("rules"):
                 asked += 1
                 valid += msg.source == "llm"
             if isinstance(msg, ChallengeMessage):
@@ -120,7 +120,7 @@ async def run_mode(mode: str, llm, drills: int, turns: int, seed: int) -> dict:
     entropy = abs(-sum(c / total * math.log2(c / total) for c in counts.values()))
     return {
         "mode": mode,
-        "validity": 1.0 if mode == "rules" else (valid / asked if asked else 0.0),
+        "validity": 1.0 if mode.startswith("rules") else (valid / asked if asked else 0.0),
         "challenges_per_drill": statistics.mean(len(s) for s in sequences) if sequences else 0.0,
         "distinct_challenges": len(distinct),
         "distinct_sequences": len(set(sequences)),
@@ -143,6 +143,7 @@ def table(results: list[dict], header: str) -> str:
 
 
 async def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # Vietnamese tables on a Windows console
     ap = argparse.ArgumentParser()
     ap.add_argument("--drills", type=int, default=20)
     ap.add_argument("--turns", type=int, default=4)
@@ -151,7 +152,7 @@ async def main() -> None:
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
     llm = FakeLLM(args.seed) if args.dry_run else OllamaClient(timeout_s=40.0)
-    results = [await run_mode(m, llm, args.drills, args.turns, args.seed) for m in ("rules", "enum", "composer")]
+    results = [await run_mode(m, llm, args.drills, args.turns, args.seed) for m in MODES]
     model = "FAKE (dry run — không phải kết quả)" if args.dry_run else getattr(llm, "model", "?")
     text = table(results, f"### Ablation AI Director — {args.drills} ván × {args.turns} lượt, LLM: {model}, {time.strftime('%Y-%m-%d %H:%M')}")
     print(text)

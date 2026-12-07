@@ -7,6 +7,8 @@ namespace EscapeFire.Analytics
         public string Skill;
         public bool Correct;
         public string Why;
+        /// <summary>Most help the coach gave for this skill in the drill (0 = none, 3 = led there).</summary>
+        public int Hint;
     }
 
     /// <summary>

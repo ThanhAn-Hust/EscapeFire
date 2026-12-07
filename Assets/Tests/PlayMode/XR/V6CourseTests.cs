@@ -11,13 +11,13 @@ using EscapeFire.UI;
 namespace EscapeFire.Tests.PlayMode.XR
 {
     /// <summary>
-    /// V6 course levels: level 1 (classroom bin fire) ends at the exit and opens level 2; level 3 (oil fire) punishes
+    /// V6 course levels: level 1 (classroom bin fire) is passed at the exit (level 2 waits for mastery); level 3 (oil fire) punishes
     /// water with a flare-up; level 5 imposes its night situation (lights off, smoke, stairwell B blocked) through the
     /// shared challenge checks. Levels are started the way the menu's START does (CourseLauncher).
     /// </summary>
     public class V6CourseTests : BuildingSceneTest
     {
-        [SetUp] public void Prefix() { ProgressionStore.KeyPrefix = "EF_test_progress_"; ProgressionStore.ResetAll(); Course.ResetAll(); Course.Current = null; }
+        [SetUp] public void Prefix() { ProgressionStore.KeyPrefix = "EF_test_progress_"; ProgressionStore.ResetAll(); Course.ResetAll(); Course.Current = null; EscapeFire.Analytics.SkillStore.Clear(); }
         [TearDown] public void Restore() { Course.ResetAll(); Course.Current = null; ProgressionStore.ResetAll(); ProgressionStore.KeyPrefix = "EF_progress_"; }
 
         private ScenarioBuilder _builder;
@@ -47,7 +47,7 @@ namespace EscapeFire.Tests.PlayMode.XR
         }
 
         [UnityTest, Timeout(240000)]
-        public IEnumerator Level1_Classroom_LeaveByTheExit_PassesAndOpensLevel2()
+        public IEnumerator Level1_Classroom_LeaveByTheExit_PassesButMasteryKeepsLevel2Closed()
         {
             yield return StartLevel(0);
             Assert.IsNotNull(_builder.GetComponent<GeneratedDrill>().Fire, "the bin is burning");
@@ -57,7 +57,8 @@ namespace EscapeFire.Tests.PlayMode.XR
             Assert.AreEqual(GeneratedDrill.State.Won, _builder.GetComponent<GeneratedDrill>().Current);
             Assert.IsTrue(Course.Passed(Course.Levels[0].Id), "level 1 passed");
             Assert.AreEqual(1, Course.Stars(Course.Levels[0].Id), "only left (no fire fought): 1 star");
-            Assert.IsTrue(Course.Unlocked(1), "level 2 open");
+            Assert.IsFalse(Course.Unlocked(1), "no extinguisher used: choosing the right one is not shown yet");
+            StringAssert.Contains("2. Chọn đúng bình", Course.LockReason(1));
         }
 
         [UnityTest, Timeout(240000)]

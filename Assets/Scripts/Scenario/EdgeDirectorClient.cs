@@ -47,12 +47,14 @@ namespace EscapeFire.Scenario
         private void Start()
         {
             _startTime = Time.time;
+            string chosen = EdgeServer.Configured; // edge_server.txt (or a tool) beats the address saved in the scene
+            if (chosen != null) serverUrl = chosen.Length == 0 ? "" : $"ws://{chosen}/session";
             // Even when adaptive play is off (Guided), the edge server still serves the AI debrief and mock LMS.
             GameSession.EdgeHttpBase = ToHttpBase(serverUrl);
             if (!LmsSync.UseCustomEndpoint) LmsSync.BaseUrl = GameSession.EdgeHttpBase;
             _breaker = FindFirstObjectByType<CircuitBreakerSwitch>();
             _extinguishers = FindObjectsByType<ExtinguisherXRBinding>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            if (!Enabled) return;
+            if (!Enabled || string.IsNullOrEmpty(serverUrl)) return;
             Connect(serverUrl);
         }
 

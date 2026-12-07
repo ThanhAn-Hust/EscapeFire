@@ -14,11 +14,13 @@ from pathlib import Path
 import re
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from .aar import DebriefRequest, DebriefResponse, generate_debrief
 from .director import MODES, Director
-from .scenario import ScenarioRequest, ScenarioResponse, generate_scenario
+from .rooms import PublishRequest, RoomStore
+from .scenario import ScenarioRequest, ScenarioResponse, generate_scenario, normalize, validate_scenario
 from .llm import LLMClient, OllamaClient, ScriptedLLM
 from .schema import DirectiveResultMessage, TelemetryMessage
 from .tts import PiperSpeaker, Speaker, line_key
@@ -29,6 +31,9 @@ class TtsRequest(BaseModel):
 
 log = logging.getLogger("escapefire.edge")
 _SAFE_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+_TEACHER_PAGE = Path(__file__).with_name("teacher.html")
+# a whole room is much longer than a directive: its own reply limit (the director keeps 400 tokens)
+SCENARIO_MAX_TOKENS = 1200
 
 DEMO_OUTPUTS = [  # one challenge per tier, in order (scripted stand-in for the LLM)
     '{"directive": "TRIGGER_CO2_PIN_JAM", "target_object": "CO2_Extinguisher", '
@@ -45,11 +50,16 @@ DEMO_OUTPUTS = [  # one challenge per tier, in order (scripted stand-in for the 
 def create_app(llm: LLMClient | None = None, log_dir: Path | None = Path("logs"),
                min_observation_s: float | None = None, llm_timeout_s: float = 6.0,
                debrief_timeout_s: float = 8.0, director_mode: str = "enum",
-               scenario_timeout_s: float = 30.0, speaker: Speaker | None = None) -> FastAPI:
+               scenario_timeout_s: float = 30.0, speaker: Speaker | None = None,
+               scenario_llm: LLMClient | None = None) -> FastAPI:
     app = FastAPI(title="EscapeFire Edge AI Director")
     director = Director(llm or OllamaClient(), log_dir=log_dir, timeout_s=llm_timeout_s, mode=director_mode,
                         **({} if min_observation_s is None else {"min_observation_s": min_observation_s}))
     app.state.director = director
+    if scenario_llm is None:
+        scenario_llm = llm or OllamaClient(timeout_s=scenario_timeout_s + 2.0, num_predict=SCENARIO_MAX_TOKENS)
+    app.state.scenario_llm = scenario_llm
+    rooms = RoomStore(None if log_dir is None else log_dir / "rooms")
     voice = speaker or PiperSpeaker()
 
     @app.get("/health")
@@ -69,7 +79,31 @@ def create_app(llm: LLMClient | None = None, log_dir: Path | None = Path("logs")
     @app.post("/scenario/generate", response_model=ScenarioResponse)
     async def scenario_generate(req: ScenarioRequest) -> ScenarioResponse:
         """V4: teacher prompt -> validated ScenarioSpec (LLM, one repair round, template fallback)."""
-        return await generate_scenario(director.llm, req, timeout_s=scenario_timeout_s)
+        return await generate_scenario(scenario_llm, req, timeout_s=scenario_timeout_s)
+
+    @app.get("/teacher", response_class=HTMLResponse)
+    async def teacher() -> str:
+        """The teacher's page: describe a room, preview it, send it to the headsets."""
+        return _TEACHER_PAGE.read_text(encoding="utf-8")
+
+    @app.post("/rooms")
+    async def publish_room(req: PublishRequest) -> dict:
+        errors = validate_scenario(req.spec)
+        if errors:
+            raise HTTPException(status_code=422, detail=errors[:6])
+        room = rooms.add(normalize(req.spec), req.prompt, req.source)
+        return {"id": room["id"]}
+
+    @app.get("/rooms")
+    async def list_rooms() -> dict:
+        return {"rooms": rooms.summaries()}
+
+    @app.get("/rooms/latest")
+    async def latest_room() -> dict:
+        room = rooms.latest()
+        if room is None:
+            raise HTTPException(status_code=404, detail="no room published yet")
+        return room
 
     @app.post("/aar/debrief", response_model=DebriefResponse)
     async def aar_debrief(req: DebriefRequest) -> DebriefResponse:
@@ -135,16 +169,25 @@ def main() -> None:
     parser.add_argument("--llm-timeout", type=float, default=6.0,
                         help="seconds the director waits for the LLM before falling back (default 6)")
     parser.add_argument("--director-mode", choices=MODES, default="enum",
-                        help="rules = fixed if-else, enum = LLM picks one of 7 (baseline), composer = LLM composes pieces (V4)")
+                        help="rules = fixed if-else, rules_weak = if-else with weak skills first, enum = LLM picks one of 7 "
+                             "(baseline), composer = LLM composes pieces (V4)")
     parser.add_argument("--debrief-timeout", type=float, default=8.0,
                         help="seconds the AAR debrief waits for the LLM before using the template (default 8)")
+    parser.add_argument("--scenario-timeout", type=float, default=30.0,
+                        help="seconds a room generation attempt may take (default 30)")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
     http_timeout = max(args.llm_timeout, args.debrief_timeout) + 2.0
     llm: LLMClient = ScriptedLLM(DEMO_OUTPUTS) if args.fake_llm else OllamaClient(timeout_s=http_timeout)
+    # room generation gets its own client: the director's 10 s / 400 token limits cut a room off half way
+    scenario_llm: LLMClient = (ScriptedLLM(["{}"]) if args.fake_llm else
+                               OllamaClient(timeout_s=args.scenario_timeout + 2.0, num_predict=SCENARIO_MAX_TOKENS))
+    if args.fake_llm:
+        log.warning("--fake-llm: /scenario/generate always returns a ready-made template room")
     uvicorn.run(create_app(llm, min_observation_s=args.min_observation, llm_timeout_s=args.llm_timeout,
-                           debrief_timeout_s=args.debrief_timeout, director_mode=args.director_mode),
+                           debrief_timeout_s=args.debrief_timeout, director_mode=args.director_mode,
+                           scenario_timeout_s=args.scenario_timeout, scenario_llm=scenario_llm),
                 host=args.host, port=args.port)
 
 

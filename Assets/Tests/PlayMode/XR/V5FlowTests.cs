@@ -37,6 +37,7 @@ namespace EscapeFire.Tests.PlayMode.XR
         {
             _problems.Clear();
             Application.logMessageReceived += OnLog;
+            EdgeServer.Override = ""; // no classroom server in this run: button 4 uses the sample rooms
             try
             {
             yield return WholeFlow();
@@ -44,6 +45,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             finally
             {
                 Application.logMessageReceived -= OnLog;
+                EdgeServer.Override = null;
                 Course.ResetAll();
                 Course.Current = null;
             }
@@ -78,6 +80,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return WaitForScene(SceneNames.MAIN_MENU);
             ProgressionStore.LessonDone = true; // scenario setup: lesson finished (covered by V1LessonTests)
             Course.ResetAll();
+            for (int i = 0; i < 2; i++) SkillStore.Record(new[] { new SkillObservation { Skill = "R03_RIGHT_AGENT", Correct = true } }); // mastery opens the levels
             for (int i = 0; i < 3; i++) { Course.Current = Course.Levels[i]; Course.Record(100, true); } // scenario setup: levels 1-3 passed (V6CourseTests)
             Course.Current = null;
 
@@ -95,6 +98,28 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return FaceBoard();
             Shot("flow_04_aar_after_lab");
             Assert.AreEqual(SceneNames.LAB, SessionResult.DrillScene);
+
+            // Kolb: the learner judges the drill before anything about the score is on screen
+            var aar = Object.FindFirstObjectByType<AARController>();
+            Assert.IsTrue(aar.Assessing);
+            Assert.IsNull(GameObject.Find("Summary"), "no score yet");
+            Assert.IsNull(Object.FindFirstObjectByType<RadarChartView>(), "no radar yet");
+            foreach (var b in Object.FindObjectsByType<UIButtonPoke>(FindObjectsSortMode.None))
+                Assert.IsFalse(b.name.Contains("VỀ MENU") || b.name.Contains("LÀM LẠI") || b.name.Contains("MÀN TIẾP"), "result buttons are off: " + b.name);
+            SelfAssessmentStore.Clear();
+            yield return PressUi("BƯỚC 1");
+            yield return PressUi("XEM KẾT QUẢ");
+            Assert.IsFalse(aar.Assessing);
+            yield return StickWalk(Vector3.zero); // step back to see the whole board
+            yield return FaceBoard();
+            Shot("flow_04b_aar_results");
+            var saved = SelfAssessmentStore.Load();
+            Assert.AreEqual(1, saved.Count, "the self-assessment is kept");
+            Assert.AreEqual(SessionResult.Scorecard.Count, saved[0].Result.Total);
+            string chosen = SessionResult.Scorecard[0].Label; // BƯỚC 1 = the first row: one press, one choice
+            Assert.IsTrue(SelfAssessment.Wrong(SessionResult.Scorecard[0]));
+            CollectionAssert.DoesNotContain(saved[0].Result.Unnoticed, chosen, "the step the learner chose stays chosen");
+            StringAssert.Contains("TỰ ĐÁNH GIÁ", GameObject.Find("SelfCheck").GetComponent<TMPro.TMP_Text>().text);
 
             // AAR -> menu
             yield return PressUi("VỀ MENU CHÍNH");
@@ -116,6 +141,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             Assert.That(SessionResult.Scorecard.Exists(i => i.Key == "evacuation" && i.Points == i.MaxPoints), "left by the exit");
 
             // AAR -> retry goes back to the generated room, not the lab
+            yield return PressUi("XEM KẾT QUẢ");
             yield return PressUi("LÀM LẠI");
             yield return WaitForScene(SceneNames.GENERATED);
             Assert.IsTrue(Object.FindFirstObjectByType<ScenarioBuilder>().Built);

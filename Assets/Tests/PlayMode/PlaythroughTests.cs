@@ -296,6 +296,68 @@ namespace EscapeFire.Tests.PlayMode
             }
         }
 
+        // ------------------------------------------------------------------ branch 10: the server dies in the middle of a drill
+
+        [UnityTest]
+        public IEnumerator Run10_Exam_ServerDiesMidDrill_DrillCarriesOn()
+        {
+            int port = 8960 + UnityEngine.Random.Range(0, 30);
+            var server = StartEdgeServer(port);
+            try
+            {
+                bool up = false;
+                for (int i = 0; i < 40 && !up; i++)
+                {
+                    using (var req = UnityWebRequest.Get($"http://127.0.0.1:{port}/health"))
+                    {
+                        yield return req.SendWebRequest();
+                        up = req.result == UnityWebRequest.Result.Success;
+                    }
+                    if (!up) yield return new WaitForSecondsRealtime(0.5f);
+                }
+                if (!up) Assert.Inconclusive("Edge server did not start (uv / Python missing?)");
+
+                yield return Load(TrainingMode.Exam);
+                using (var rec = new Recorder("Run10_Exam_ServerDiesMidDrill_DrillCarriesOn"))
+                {
+                    var head = PinHead(1.0f);
+                    var client = Object.FindFirstObjectByType<EdgeDirectorClient>();
+                    var governor = MicroAIGovernor.Instance;
+                    SetField(client, "telemetryIntervalSeconds", 1f); // real: 10 s
+                    SetField(governor, "evaluationIntervalSeconds", 0.5f);
+                    SetField(governor, "escalationCooldownSeconds", 1f);
+                    SetField(governor, "minObservationSeconds", 2f); // real: 15 s
+                    SetField(Object.FindFirstObjectByType<FM200System>(), "countdownSeconds", 90f);
+                    client.Connect($"ws://127.0.0.1:{port}/session");
+                    LabProgressiveScenarioController.Instance.SetPhase(ScenarioPhase.Phase2_ServerExplosionFire);
+                    yield return Wait(rec, "AI Director connected and deciding", 3.5f); // before it uses up the 4 challenges
+                    Assert.IsTrue(client.IsConnected, rec.Summary());
+                    Assert.IsFalse(governor.LocalEscalationEnabled, "the server is in charge");
+
+                    KillTree(server);
+                    rec.Note("The laptop server is switched off");
+                    for (float t = 0f; client.IsConnected && t < 15f; t += Time.unscaledDeltaTime) yield return null;
+                    Assert.IsFalse(client.IsConnected, "the headset notices");
+                    yield return null;
+                    Assert.IsTrue(governor.LocalEscalationEnabled, "local rules take over");
+                    int before = rec.AcceptedDirectives.Count;
+                    yield return Wait(rec, "Drill goes on without the server", 8f);
+                    Assert.Greater(rec.AcceptedDirectives.Count, before, "challenges still come:\n" + rec.Summary());
+
+                    LabProgressiveScenarioController.Instance.TriggerHallwayEvacuationWin();
+                    yield return Wait(rec, "Debrief", 0.5f);
+                    rec.Finish();
+                    Object.Destroy(head);
+                    Assert.IsTrue(SessionResult.HasResult && SessionResult.Passed, "the drill ends with a result");
+                    Assert.IsNotEmpty(SessionResult.Scorecard);
+                }
+            }
+            finally
+            {
+                KillTree(server);
+            }
+        }
+
         // ------------------------------------------------------------------ branch 9: Socratic coach (alarm reminder + smoke posture)
 
         [UnityTest]

@@ -4,7 +4,7 @@ Làm sau playtest vai người mới (`docs/v6_novice_playtest.md`, 18/11/2026).
 
 ## 1. Lộ trình trong menu
 
-**1. Bài giảng** (Trạm 0 làm quen tay cầm + 5 trạm PCCC) → **2. Khoá học 6 màn** → **3. Trắc nghiệm tổng** (12 câu) → **4. Thử thách phòng lạ** (AI tạo).
+**1. Bài giảng** (Trạm 0 làm quen tay cầm + 5 trạm PCCC) → **2. Khoá học 6 màn** → **3. Trắc nghiệm tổng** (12 câu) → **4. Thử thách phòng lạ** (phòng giảng viên mô tả trên trang `/teacher`, hoặc phòng mẫu).
 
 Menu, trắc nghiệm, khoá học và AAR nằm trong "Trung tâm huấn luyện PCCC": phòng thật, có băng rôn và poster (PASS, 114, tam giác cháy, 4 tại chỗ), tủ chữa cháy và cửa thoát hiểm. Nút bị khoá có màu xám, dòng trạng thái nói việc nên làm tiếp theo.
 
@@ -20,7 +20,7 @@ Menu, trắc nghiệm, khoá học và AAR nằm trong "Trung tâm huấn luyệ
 | 6 | Sát hạch tổng hợp | Ván lab, chế độ Sát hạch | Không gợi ý; AI chọn thử thách nhắm kỹ năng yếu |
 
 - **Sao:** đạt từ 90 điểm được 3 sao, từ 70 được 2 sao, qua màn được 1 sao.
-- **Mở khoá:** màn 1 mở sau bài giảng; mỗi màn sau mở khi qua màn trước.
+- **Mở khoá:** màn 1 mở sau bài giảng; mỗi màn sau mở khi qua màn trước **và** các kỹ năng màn đó đo được đạt mức thành thạo 0,85 (màn trong phòng sinh chỉ đo R03; ván Lab đo R01–R04, R07–R10). Chưa đạt thì thẻ màn và AAR nói rõ cần làm đúng thêm gì, ôn trạm nào. Đã mở thì không khoá lại.
 - **AAR:** tiêu đề ghi tên màn và số sao; có nút **MÀN TIẾP THEO**.
 - **Test:** `V6CourseTests`, `V1ProgressionTests`; `V5FlowTests` đi qua khoá học vào màn 4.
 
@@ -28,7 +28,7 @@ Menu, trắc nghiệm, khoá học và AAR nằm trong "Trung tâm huấn luyệ
 
 Mỗi lần chỉ một việc: báo động → gọi 114 → ngắt điện → lấy bình → rút chốt → PASS → dìu Hoa → thử cửa → mở cửa → giữ Minh → kéo Nam → xuống thang bộ → báo cáo điểm danh. Việc nào không còn cần thì bỏ qua: lửa đã tắt thì không nhắc ngắt điện nữa; đã ra hành lang thì không nhắc chữa cháy nữa.
 
-Thang gợi ý cho việc hiện tại:
+Thang gợi ý cho việc hiện tại (mốc cho kỹ năng chưa có lịch sử; kỹ năng vừa làm sai: 4/8/12 giây; đã thành thạo: 24/48/72 giây; làm đúng sau gợi ý được tính là bằng chứng yếu hơn, và mức gợi ý hiện trong AAR):
 - **0 giây:** hỏi để người học tự nhớ lại.
 - **8 giây:** nói rõ việc cần làm.
 - **16 giây:** vật cần dùng sáng lên, có mũi tên vàng nhấp nhô phía trên.

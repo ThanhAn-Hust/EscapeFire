@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using EscapeFire.Analytics;
 using EscapeFire.Core;
 using EscapeFire.Interactions;
 using EscapeFire.NPC;
@@ -14,14 +15,15 @@ namespace EscapeFire.Scenario
     /// first-timer stood still). Once the fire breaks out the coach follows the drill one action at a time and, the
     /// longer the current action is not done, the more it helps (hint ladder):
     /// 0 s ask (retrieval: "what must you do first?"), 8 s tell the action, 16 s light up the object to use (bobbing
-    /// yellow arrow + glow), 24 s an arrow in front of the learner pointing the way and how to do it.
+    /// yellow arrow + glow), 24 s an arrow in front of the learner pointing the way and how to do it. The seconds are
+    /// those of a skill with no history; <see cref="Scaffolding"/> halves or triples them from the skill model.
     /// The current step is pinned as a subtitle in front of the eyes. Steps that no longer matter are skipped (no
     /// "cut the power" once the fire is out, no fire-fighting once the learner is out in the corridor).
     /// Not active in Exam mode. Hints used per step are kept for the debrief.
     /// </summary>
     public class GuidedCoach : MonoBehaviour
     {
-        public const float TellAfter = 8f, ShowAfter = 16f, LeadAfter = 24f;
+        public const float TellAfter = Scaffolding.TellAfter, ShowAfter = Scaffolding.ShowAfter, LeadAfter = Scaffolding.LeadAfter;
 
         private sealed class Step
         {
@@ -38,9 +40,12 @@ namespace EscapeFire.Scenario
         private Light _glow;
         private Transform _head;
         private bool _built;
+        private SkillModel _skills;
 
         public string CurrentStep => _current?.Id;
         public int HintLevel => _level;
+        /// <summary>When the hints of the current step come, fitted to this learner.</summary>
+        public HintDelays CurrentDelays { get; private set; }
         /// <summary>Highest hint level each step needed (0 ask … 3 lead), for the debrief.</summary>
         public readonly Dictionary<string, int> HintsUsed = new Dictionary<string, int>();
 
@@ -63,10 +68,12 @@ namespace EscapeFire.Scenario
                 _level = -1;
                 HideCues();
                 if (_current == null) { ViewSubtitle.Instance?.Pin(null); return; }
+                var skill = Scaffolding.SkillOf(_current.Id);
+                CurrentDelays = Scaffolding.DelaysFor(skill != null && _skills.Skills.TryGetValue(skill, out var state) ? state : null);
             }
             if (_current == null) return;
             _since += Time.deltaTime;
-            int level = _since >= LeadAfter ? 3 : _since >= ShowAfter ? 2 : _since >= TellAfter ? 1 : 0;
+            int level = _since >= CurrentDelays.Lead ? 3 : _since >= CurrentDelays.Show ? 2 : _since >= CurrentDelays.Tell ? 1 : 0;
             if (level != _level)
             {
                 _level = level;
@@ -88,6 +95,7 @@ namespace EscapeFire.Scenario
         private void Build(LabProgressiveScenarioController c)
         {
             _built = true;
+            _skills = SkillStore.Load(); // how this learner did before decides how soon help comes
             var alarm = FindFirstObjectByType<FireAlarmButton>();
             var breaker = FindFirstObjectByType<CircuitBreakerSwitch>();
             var checker = FindFirstObjectByType<DoorHeatChecker>();

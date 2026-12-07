@@ -28,8 +28,8 @@ uv run python -m escapefire_edge.app                # real LLM via Ollama
 Real LLM: install Ollama, then `ollama pull gemma3:4b`. Override the model / host with the
 `ESCAPEFIRE_LLM_MODEL` and `OLLAMA_HOST` environment variables.
 
-Server listens on `0.0.0.0:8765`. In Unity set `EdgeDirectorClient.serverUrl` to
-`ws://<laptop LAN IP>:8765/session`; laptop and headset must be on the same Wi-Fi, and Windows Firewall must
+Server listens on `0.0.0.0:8765`. Tell the game where it is with a one-line file `edge_server.txt`
+(`<laptop LAN IP>:8765`) in the game's `persistentDataPath`; without it the default `192.168.1.100:8765` is used. Laptop and headset must be on the same Wi-Fi, and Windows Firewall must
 allow inbound TCP 8765. Android build: Player Settings → Internet Access = Require.
 
 ## HTTP endpoints (M5)
@@ -51,17 +51,24 @@ Every decision (telemetry, raw LLM output, Tier-1 error, final directive, Tier-2
 ## V4: director modes, Challenge Composer, prompt -> room
 
 ```bash
-uv run python -m escapefire_edge.app --director-mode composer   # rules | enum (default, baseline) | composer
+uv run python -m escapefire_edge.app --director-mode composer   # rules | rules_weak | enum (default, baseline) | composer
 ```
 
 - `rules`: fixed if-else (easiest challenge left), no LLM — the ablation baseline.
-- `enum`: the LLM picks one of the 7 directives (previous behaviour, kept as fallback / baseline).
+- `rules_weak`: the same if-else, but a challenge that trains a weak skill goes first — the control that shows
+  whether the LLM does better than a simple rule.
+- `enum` (default): the LLM picks one of the 7 directives; the prompt lists the learner's weak skills and the skill
+  each remaining directive trains.
 - `composer`: the LLM composes 1-3 parameterised pieces from `escapefire_edge/v4_catalog.json`
   (smoke, lights per zone, device faults, fire spot, blocked stairwell, NPC behaviour, FM-200, delays) and sends
   `{"type": "challenge", ...}`; Tier-1 = `challenge.validate_challenge`, the headset re-runs the same rules
   (`ChallengeValidator.cs`, shared fixtures in `tests/fixtures/`) plus scene checks (`ChallengeRunner.cs`).
 - `POST /scenario/generate {"prompt": "...", "level": 1}`: teacher prompt -> ScenarioSpec (LLM, one repair round with
-  the validator's errors, template fallback). The headset builds it in scene `03_Generated`.
+  the validator's errors, template fallback; this is only a preview).
+- Teacher page `http://<laptop>:8765/teacher`: describe a room, preview it, send it to the headsets
+  (`POST /rooms`, stored in `logs/rooms/`). Menu button 4 fetches `GET /rooms/latest`, checks it again and builds it in
+  scene `03_Generated`; without the server it uses the last room it opened, else a sample room. There is no login:
+  anyone on the same network can send a room (rooms that break the safety rules are refused).
 
 Catalog: `Assets/Resources/V4Catalog.json` is the master; copy it to `escapefire_edge/v4_catalog.json`
 (`tests/test_v4.py` fails if they differ).

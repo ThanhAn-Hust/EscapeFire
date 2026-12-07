@@ -211,3 +211,36 @@ def test_every_rule_has_a_quiz_item():
         q = r["quiz"]
         assert q["question"].strip() and len(q["options"]) == 3 and 0 <= q["answer"] < 3 and q["why"].strip(), r["id"]
         assert len(set(q["options"])) == 3, r["id"]
+
+
+# ---------------- weak skills in the default (enum) director and its if-else control
+
+from escapefire_edge.prompt import build_user_prompt  # noqa: E402
+
+
+def test_enum_prompt_tells_the_llm_which_skills_are_weak_and_who_trains_them():
+    prompt = build_user_prompt(calm(weak_skills=["R07_STAY_LOW"]))
+    assert "còn yếu: R07_STAY_LOW" in prompt
+    assert "TRIGGER_SMOKE_SURGE: R07_STAY_LOW (ĐANG YẾU)" in prompt
+    assert "- TRIGGER_CO2_PIN_JAM: R04_PASS" in prompt.splitlines()  # trains no weak skill: not marked
+    assert "ESCALATE_FM200_COUNTDOWN" not in prompt  # above this turn's tier
+    assert "chưa có dữ liệu" in build_user_prompt(calm())
+
+
+def test_enum_director_sends_the_weak_skills_to_the_llm():
+    class Spy(ScriptedLLM):
+        async def complete(self, system, user):
+            self.user = user
+            return await super().complete(system, user)
+
+    llm = Spy(["{}"])
+    _run(Director(llm, mode="enum").decide(calm(weak_skills=["R07_STAY_LOW"])))
+    assert "(ĐANG YẾU)" in llm.user
+
+
+def test_rules_weak_control_picks_the_weak_skill_without_an_llm():
+    llm = ScriptedLLM(["{}"])
+    d = _run(Director(llm, mode="rules_weak").decide(calm(weak_skills=["R07_STAY_LOW"])))
+    assert d.directive == "TRIGGER_SMOKE_SURGE" and d.source == "rule" and llm.calls == 0
+    plain = _run(Director(llm, mode="rules_weak").decide(calm(weak_skills=["R12_FIRE_TRIANGLE"])))
+    assert plain.directive == "TRIGGER_CO2_PIN_JAM"

@@ -7,7 +7,8 @@ import json
 import time
 from pathlib import Path
 
-from .challenge import COMPOSER_SYSTEM, ChallengeContext, build_composer_prompt, extract_json, validate_challenge
+from .challenge import (COMPOSER_SYSTEM, ChallengeContext, build_composer_prompt, directive_skills, extract_json,
+                        validate_challenge)
 from .llm import LLMClient
 from .prompt import SYSTEM_PROMPT, build_user_prompt, remaining_choices
 from .schema import (CALM_THRESHOLD, MAINTAIN, MIN_OBSERVATION_SECONDS, PANIC_THRESHOLD, ChallengeMessage,
@@ -15,8 +16,9 @@ from .schema import (CALM_THRESHOLD, MAINTAIN, MIN_OBSERVATION_SECONDS, PANIC_TH
 from .validator import validate_llm_output
 
 EMERGENCY_PHASES = ("Phase2_ServerExplosionFire", "Phase3_SmokeEvacuation")
-# Director modes (plan V4.5c / V4.7 ablation): hard-coded rules, LLM picks one enum (baseline), LLM composes pieces.
-MODES = ("rules", "enum", "composer")
+# Director modes (plan V4.5c / V4.7 ablation): hard-coded rules, the same rules but weak skills first, LLM picks one
+# enum (baseline), LLM composes pieces. "rules_weak" is the control that tells whether the LLM beats a simple if-else.
+MODES = ("rules", "rules_weak", "enum", "composer")
 
 
 class Director:
@@ -53,12 +55,16 @@ class Director:
                 directive=MAINTAIN, source="rule",
                 pedagogical_reason="Người học đang ở vùng phát triển gần (CF trung bình)."), raw=None, error="")
 
-        if self.mode == "rules":
+        if self.mode in ("rules", "rules_weak"):
             # Baseline: the easiest challenge still allowed, no LLM (what an if-else director would do).
             choices = remaining_choices(telemetry.prior_challenges, telemetry.challenges_given)
+            reason = "Luật cố định: thử thách dễ nhất còn lại."
+            if self.mode == "rules_weak":
+                weak = [c for c in choices if any(s in telemetry.weak_skills for s in directive_skills(c))]
+                if weak:
+                    choices, reason = weak, "Luật cố định: thử thách dễ nhất luyện kỹ năng còn yếu."
             if choices:
-                message = DirectiveMessage(directive=choices[0], source="rule",
-                                           pedagogical_reason="Luật cố định: thử thách dễ nhất còn lại.")
+                message = DirectiveMessage(directive=choices[0], source="rule", pedagogical_reason=reason)
             else:
                 message = DirectiveMessage(source="rule", pedagogical_reason="Đã dùng hết thử thách.")
             return self._finish(telemetry, started, message, raw=None, error="")

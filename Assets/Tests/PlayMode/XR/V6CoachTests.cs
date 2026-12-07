@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using EscapeFire.Analytics;
 using EscapeFire.Core;
 using EscapeFire.Interactions;
 using EscapeFire.Scenario;
@@ -57,6 +58,21 @@ namespace EscapeFire.Tests.PlayMode.XR
             Assert.AreNotEqual("alarm", Coach.CurrentStep, "done: on to the next action");
             Assert.AreEqual(0, Coach.HintLevel, "and it starts by asking again");
             Assert.IsFalse(GameObject.Find("CoachBeacon") != null && GameObject.Find("CoachBeacon").activeInHierarchy, "the light moved off");
+        }
+
+        [UnityTest, Timeout(120000)]
+        public IEnumerator HelpComesSooner_ForASkillJustGotWrong()
+        {
+            yield return LoadLab(TrainingMode.Guided);
+            SkillStore.Record(new[] { new SkillObservation { Skill = "R01_ALARM_EARLY", Correct = false } }); // last drill: no alarm
+            PlaceRig(new Vector3(-0.5f, 0f, -4.5f));
+            Body(40f);
+            LabProgressiveScenarioController.Instance.SetPhase(ScenarioPhase.Phase2_ServerExplosionFire);
+            yield return Xr.Wait(5f);
+            Assert.AreEqual("alarm", Coach.CurrentStep);
+            Assert.AreEqual(4f, Coach.CurrentDelays.Tell);
+            Assert.AreEqual(1, Coach.HintLevel, "told after 4 s instead of 8");
+            Assert.AreEqual(1, Coach.HintsUsed["alarm"], "kept for the debrief");
         }
 
         [UnityTest, Timeout(120000)]

@@ -15,12 +15,15 @@ namespace EscapeFire.Generation
         /// <summary>Spec to build when 03_Generated loads (null = the scene's default sample).</summary>
         public static JObject Pending;
         public static int Seed = 1;
+        /// <summary>Where the pending room came from, said when the drill starts ("" = unknown).</summary>
+        public static string Origin = "";
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
         {
             Pending = null;
             Seed = 1;
+            Origin = "";
         }
 
         /// <summary>Asks the edge server for a room from a teacher prompt. onDone(spec, source, error).</summary>

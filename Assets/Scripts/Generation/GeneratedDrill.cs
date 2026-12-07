@@ -49,7 +49,7 @@ namespace EscapeFire.Generation
             Current = State.Running;
             Outcome = "";
             _startedAt = Time.time;
-            Say($"Tình huống: {spec.Title}. Cháy lớp {spec.FireClass}. Chọn đúng bình hoặc thoát ra lối EXIT.");
+            Say($"{GeneratedScenario.Origin}Tình huống: {spec.Title}. Cháy lớp {spec.FireClass}. Chọn đúng bình hoặc thoát ra lối EXIT.");
         }
 
         private void OnEnable() => EventBus<ExtinguisherSprayEvent>.Subscribe(OnSpray);

@@ -102,7 +102,7 @@ Giới hạn: pilot chỉ 6–10 người mỗi nhóm, nên kết quả chỉ l�
 - **Lý do chọn chạy tại chỗ:**
   - **Riêng tư:** dữ liệu học viên không rời phòng tập.
   - **Không cần Internet:** phòng tập có thể không có mạng.
-  - **Độ trễ thấp:** đo được trung vị 2,3 giây khi model đã nạp sẵn.
+  - **Độ trễ thấp:** đo được trung vị 2,4 giây khi model đã nạp sẵn.
   - **Không tốn phí API.**
   - Quest 2 quá yếu để tự chạy LLM, nên cần một laptop đi kèm.
 - **Khi server tắt hoặc chậm:** kính tự chuyển sang bộ điều khiển cục bộ (Micro-AI Governor) và vẫn chơi được.
@@ -124,7 +124,8 @@ Nguyên tắc: **AI chỉ làm những việc mà luật cứng làm kém, và m
 | Lần đo | Kết quả |
 | :--- | :--- |
 | 05/11 (benchmark đầu, chưa tối ưu) | Nạp model lần đầu 25 giây; trung vị 10,4 giây mỗi quyết định; 18/18 JSON hợp lệ nhưng chỉ 12/18 qua kiểm duyệt (lặp thử thách, vượt cấp độ, ngoài whitelist) |
-| 11/11 (sau khi sửa: giữ model nạp sẵn, prompt gọn, chặn lặp) | 89 lần gọi LLM: trung vị **2,3 giây**, p90 2,8 giây; **83 %** quyết định qua kiểm duyệt, 17 % bị chặn và giữ nguyên |
+| 11/11 (sau khi sửa: giữ model nạp sẵn, prompt gọn, chặn lặp) | 51 lần gọi Gemma thật trong 5 phiên: trung vị **2,4 giây**, p90 2,9 giây; **50/51** qua kiểm duyệt tầng 1; 14/51 quyết định là "giữ nguyên". *(Sửa ngày 07/12: số cũ "89 lần, 2,3 giây, 83 %" trộn cả lần gọi LLM giả của test và lần đo thử.)* |
+| Lưu ý | Không so thẳng hai dòng trên: điều kiện đo 05/11 và 11/11 khác nhau |
 | Lỗi còn thấy | Phần nhận xét AAR của Gemma 4B đôi khi trích sai luật hoặc khen tiêu chí yếu, nên vẫn phải giữ kiểm duyệt và mẫu dự phòng |
 
 **Chưa có:** so sánh ba chế độ đạo diễn trên Gemma thật: `rules` (if-else) / `enum` (AI chọn 1 trong 7) / `composer` (AI ghép mảnh). Script đã sẵn (`Server/bench/director_ablation.py`). Kết quả này mới trả lời được câu "**AI có hơn if-else không**".

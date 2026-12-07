@@ -27,9 +27,102 @@ namespace EscapeFire.UI
             Render();
             if (SessionResult.HasResult) ShowCourseLevel();
             else if (nextLevelButton != null) nextLevelButton.SetActive(false);
+            if (SessionResult.HasResult && SessionResult.Scorecard.Count > 0) AskSelfAssessment();
+            else ShowResults(null);
             if (SessionResult.HasResult && !string.IsNullOrEmpty(GameSession.EdgeHttpBase))
             {
                 StartCoroutine(FetchGenerativeDebrief());
+            }
+        }
+
+        [SerializeField] private GameObject assessPanel;
+        [SerializeField] private GameObject resultPanel;
+        [SerializeField] private UnityEngine.UI.Button[] assessButtons = new UnityEngine.UI.Button[0];
+        [SerializeField] private TextMeshProUGUI selfCheckText;
+
+        private readonly System.Collections.Generic.HashSet<string> _flagged = new System.Collections.Generic.HashSet<string>();
+        private readonly System.Collections.Generic.List<GameObject> _pictures = new System.Collections.Generic.List<GameObject>();
+
+        /// <summary>True while the learner is still judging their own drill: nothing about the score is on screen.</summary>
+        public bool Assessing => assessPanel != null && assessPanel.activeSelf;
+
+        /// <summary>
+        /// Kolb's reflection step: the whole result board (texts and buttons), the radar and the path map are switched
+        /// off — not just covered, a fingertip would still press a covered button — until the learner has chosen.
+        /// </summary>
+        private void AskSelfAssessment()
+        {
+            if (assessPanel == null || resultPanel == null) return;
+            _flagged.Clear();
+            _pictures.Clear();
+            foreach (var radar in FindObjectsByType<RadarChartView>(FindObjectsSortMode.None)) _pictures.Add(radar.gameObject);
+            foreach (var map in FindObjectsByType<TrajectoryView>(FindObjectsSortMode.None)) _pictures.Add(map.gameObject);
+            foreach (var p in _pictures) p.SetActive(false);
+            resultPanel.SetActive(false);
+            assessPanel.SetActive(true);
+            for (int i = 0; i < assessButtons.Length; i++)
+            {
+                bool used = i < SessionResult.Scorecard.Count;
+                assessButtons[i].gameObject.SetActive(used);
+                if (used) Paint(i);
+            }
+        }
+
+        public void Toggle0() => Toggle(0);
+        public void Toggle1() => Toggle(1);
+        public void Toggle2() => Toggle(2);
+        public void Toggle3() => Toggle(3);
+        public void Toggle4() => Toggle(4);
+        public void Toggle5() => Toggle(5);
+        public void Toggle6() => Toggle(6);
+        public void Toggle7() => Toggle(7);
+
+        private void Toggle(int i)
+        {
+            if (!Assessing || i >= SessionResult.Scorecard.Count) return;
+            string key = SessionResult.Scorecard[i].Key;
+            if (!_flagged.Remove(key)) _flagged.Add(key);
+            Paint(i);
+        }
+
+        private void Paint(int i)
+        {
+            var item = SessionResult.Scorecard[i];
+            bool flagged = _flagged.Contains(item.Key);
+            var label = assessButtons[i].GetComponentInChildren<TMP_Text>();
+            label.enableAutoSizing = true;
+            label.fontSizeMax = 28f;
+            label.fontSizeMin = 18f;
+            label.text = flagged ? $"<b>CHƯA ĐÚNG:</b> {item.Label}" : item.Label;
+            assessButtons[i].GetComponent<UnityEngine.UI.Image>().color = flagged ? new Color(0.75f, 0.42f, 0.08f) : new Color(0.16f, 0.42f, 0.7f);
+        }
+
+        /// <summary>The learner is done judging: compare with the record, keep it, then show the results.</summary>
+        public void Reveal()
+        {
+            if (!Assessing) return;
+            var result = SelfAssessment.Compare(SessionResult.Scorecard, _flagged);
+            SelfAssessmentStore.Add(result);
+            ShowResults(result);
+        }
+
+        private void ShowResults(SelfAssessmentResult self)
+        {
+            if (assessPanel != null) assessPanel.SetActive(false);
+            if (resultPanel != null) resultPanel.SetActive(true);
+            foreach (var p in _pictures) if (p != null) p.SetActive(true);
+            var sb = new StringBuilder();
+            if (self != null) sb.Append(SelfAssessment.Summary(self));
+            var cur = Course.Current;
+            int next = cur != null ? Course.IndexOf(cur) + 1 : 0;
+            if (SessionResult.HasResult && next > 0 && next < Course.Levels.Count && Course.Passed(cur.Id) && !Course.Unlocked(next))
+                sb.Append($"\n<color=#FFD27F>Màn {next + 1} chưa mở. {Course.LockReason(next)}</color>");
+            if (selfCheckText != null)
+            {
+                selfCheckText.enableAutoSizing = true;
+                selfCheckText.fontSizeMax = 22f;
+                selfCheckText.fontSizeMin = 14f;
+                selfCheckText.text = sb.ToString();
             }
         }
 
@@ -142,7 +235,8 @@ namespace EscapeFire.UI
                 var rule = PcccRuleBook.Get(o.Skill);
                 float p = mastery != null && mastery.TryGetValue(o.Skill, out var v) ? v : 0f;
                 string title = rule != null ? rule.Title : o.Skill;
-                sb.AppendLine($"{(o.Correct ? "<color=#7CFC9A>ĐẠT</color>" : "<color=#FF8A80>CHƯA</color>")} {title}: {p * 100f:F0}%  <size=70%>({o.Why})</size>");
+                string help = o.Hint > 0 ? $"; {Scaffolding.Label(o.Hint)}" : "";
+                sb.AppendLine($"{(o.Correct ? "<color=#7CFC9A>ĐẠT</color>" : "<color=#FF8A80>CHƯA</color>")} {title}: {p * 100f:F0}%  <size=70%>({o.Why}{help})</size>");
             }
             return sb.ToString();
         }
@@ -155,7 +249,7 @@ namespace EscapeFire.UI
             var cur = Course.Current;
             if (cur == null) return;
             int i = Course.IndexOf(cur);
-            if (i < 0 || i + 1 >= Course.Levels.Count || !Course.Passed(cur.Id)) return;
+            if (i < 0 || i + 1 >= Course.Levels.Count || !Course.Passed(cur.Id) || !Course.Unlocked(i + 1)) return;
             CourseLauncher.Start(Course.Levels[i + 1], GameSession.StudentId);
         }
 
@@ -163,7 +257,7 @@ namespace EscapeFire.UI
         {
             var cur = Course.Current;
             int i = cur != null ? Course.IndexOf(cur) : -1;
-            bool next = i >= 0 && i + 1 < Course.Levels.Count && Course.Passed(cur.Id);
+            bool next = i >= 0 && i + 1 < Course.Levels.Count && Course.Passed(cur.Id) && Course.Unlocked(i + 1);
             if (nextLevelButton != null) nextLevelButton.SetActive(next);
             if (cur != null && headlineText != null)
                 headlineText.text = $"MÀN {i + 1}: {cur.Title.ToUpperInvariant()}\n<size=60%>{headlineText.text} · {Course.Stars(cur.Id)}/3 sao (cao nhất {Mathf.Max(0, Course.BestScore(cur.Id))}/100)</size>";
