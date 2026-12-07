@@ -152,6 +152,8 @@ async def main() -> None:
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
     llm = FakeLLM(args.seed) if args.dry_run else OllamaClient(timeout_s=40.0)
+    if not args.dry_run:
+        await llm.complete("Trả lời JSON.", "{}")  # load the model before timing
     results = [await run_mode(m, llm, args.drills, args.turns, args.seed) for m in MODES]
     model = "FAKE (dry run — không phải kết quả)" if args.dry_run else getattr(llm, "model", "?")
     text = table(results, f"### Ablation AI Director — {args.drills} ván × {args.turns} lượt, LLM: {model}, {time.strftime('%Y-%m-%d %H:%M')}")
