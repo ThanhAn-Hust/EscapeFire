@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using EscapeFire.Core;
+using EscapeFire.Generation;
 
 namespace EscapeFire.UI
 {
@@ -79,9 +81,13 @@ namespace EscapeFire.UI
 
         private static readonly string[] GeneratedRooms = { "library", "canteen", "office", "workshop", "lab" };
 
+        [Tooltip("Seconds to wait for the classroom server before using a stored room.")]
+        [SerializeField] private int teacherRoomTimeoutSeconds = 3;
+        private bool _openingRoom;
+
         /// <summary>
-        /// V5.1: a room built from a ScenarioSpec (V4). Each press opens the next sample room with a new arrangement
-        /// (seed); an instructor with the edge server can hand in a spec from a prompt instead (GeneratedScenario.Request).
+        /// "Unseen room": the newest room a teacher sent from the server's /teacher page. Without the server, the last
+        /// teacher room this headset opened; with neither, the built-in sample rooms in turn (new arrangement each time).
         /// </summary>
         public void StartGeneratedRoom()
         {
@@ -90,17 +96,55 @@ namespace EscapeFire.UI
                 SetStatus("Hãy học BÀI GIẢNG trước khi vào phòng mới.");
                 return;
             }
-            int index = PlayerPrefs.GetInt(ProgressionStore.KeyPrefix + "generated_index", 0);
-            PlayerPrefs.SetInt(ProgressionStore.KeyPrefix + "generated_index", index + 1);
-            string room = GeneratedRooms[index % GeneratedRooms.Length];
-            var sample = Resources.Load<TextAsset>("Scenarios/" + room);
-            if (sample == null)
+            if (_openingRoom) return;
+            _openingRoom = true;
+            StartCoroutine(OpenGeneratedRoom());
+        }
+
+        private IEnumerator OpenGeneratedRoom()
+        {
+            string server = EdgeServer.HttpBase;
+            if (server.Length > 0) SetStatus("Đang tìm phòng của giảng viên…");
+            Newtonsoft.Json.Linq.JObject spec = null;
+            bool reached = false;
+            yield return TeacherRoom.Fetch(server, teacherRoomTimeoutSeconds, (s, r) => { spec = s; reached = r; });
+            _openingRoom = false;
+            if (SceneFlowManager.IsLoading) yield break; // the learner chose something else while we were waiting
+
+            string origin = "Phòng của giảng viên. ";
+            int firstSeed = UnityEngine.Random.Range(1, 10000);
+            bool ok = TeacherRoom.CanBuild(spec, firstSeed, out int seed);
+            if (ok)
             {
-                SetStatus("Không tìm thấy phòng mẫu " + room + ".");
-                return;
+                TeacherRoom.Save(spec);
+                GameSession.EdgeHttpBase = server;
             }
-            EscapeFire.Generation.GeneratedScenario.Pending = Newtonsoft.Json.Linq.JObject.Parse(sample.text);
-            EscapeFire.Generation.GeneratedScenario.Seed = UnityEngine.Random.Range(1, 10000);
+            else if (spec != null) Debug.LogWarning("[MainMenu] the teacher room failed the headset's checks; using another room.");
+            if (!ok && !reached)
+            {
+                spec = TeacherRoom.Saved();
+                ok = TeacherRoom.CanBuild(spec, firstSeed, out seed);
+                origin = "Phòng giảng viên đã lưu (không thấy server). ";
+            }
+            if (!ok)
+            {
+                int index = PlayerPrefs.GetInt(ProgressionStore.KeyPrefix + "generated_index", 0);
+                PlayerPrefs.SetInt(ProgressionStore.KeyPrefix + "generated_index", index + 1);
+                string room = GeneratedRooms[index % GeneratedRooms.Length];
+                var sample = Resources.Load<TextAsset>("Scenarios/" + room);
+                if (sample == null)
+                {
+                    SetStatus("Không tìm thấy phòng mẫu " + room + ".");
+                    yield break;
+                }
+                spec = Newtonsoft.Json.Linq.JObject.Parse(sample.text);
+                seed = firstSeed;
+                origin = "Phòng mẫu. ";
+            }
+            GeneratedScenario.Pending = spec;
+            GeneratedScenario.Seed = seed;
+            GeneratedScenario.Origin = origin;
+            Course.Current = null; // not a course level: do not score it as one
             GameSession.Begin(TrainingMode.Guided, studentId);
             SessionResult.Reset();
             SceneFlowManager.Load(SceneNames.GENERATED);
@@ -114,6 +158,7 @@ namespace EscapeFire.UI
                 return;
             }
             if (requireProgression && _selectedMode == TrainingMode.Exam && !ProgressionStore.ExamUnlocked) _selectedMode = TrainingMode.Guided;
+            Course.Current = null;
             GameSession.Begin(_selectedMode, studentId);
             SessionResult.Reset();
             SceneFlowManager.Load(SceneNames.LAB);
@@ -153,6 +198,7 @@ namespace EscapeFire.UI
             string path = $"1. Bài giảng {lesson} → 2. Khoá học {course} → 3. Trắc nghiệm {quizS}";
             string next;
             if (!ProgressionStore.LessonDone) next = "Lần đầu? Bấm <b>1. BÀI GIẢNG</b>: học từng trạm, làm thử bằng tay, rồi trả lời câu hỏi.";
+            else if (passed < levels && !Course.Unlocked(passed)) next = $"Tiếp theo: <b>2. KHOÁ HỌC</b> — luyện lại màn {passed} để thành thạo, rồi mới mở màn {passed + 1}.";
             else if (passed < levels) next = $"Tiếp theo: <b>2. KHOÁ HỌC</b> — màn {passed + 1}: {Course.Levels[passed].Title}.";
             else if (quiz < FinalQuizController.PassMark) next = "Tiếp theo: <b>3. TRẮC NGHIỆM TỔNG</b>.";
             else next = "Bạn đã hoàn thành khoá học. Thử <b>4. THỬ THÁCH PHÒNG LẠ</b> để luyện trong căn phòng chưa gặp.";

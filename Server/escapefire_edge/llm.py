@@ -18,10 +18,12 @@ class OllamaClient:
         model: str | None = None,
         base_url: str | None = None,
         timeout_s: float = 8.0,
+        num_predict: int = 400,
     ) -> None:
         self.model = model or os.getenv("ESCAPEFIRE_LLM_MODEL", "gemma3:4b")
         self.base_url = (base_url or os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")).rstrip("/")
         self.timeout_s = timeout_s
+        self.num_predict = num_predict
 
     async def complete(self, system: str, user: str) -> str:
         """Director call: Ollama JSON mode so the reply parses as a directive."""
@@ -35,7 +37,7 @@ class OllamaClient:
         payload = {
             "model": self.model,
             "stream": False,
-            "options": {"temperature": 0.2, "num_predict": 400},
+            "options": {"temperature": 0.2, "num_predict": self.num_predict},
             "keep_alive": "30m",
             "messages": [
                 {"role": "system", "content": system},

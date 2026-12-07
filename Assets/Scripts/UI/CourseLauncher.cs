@@ -10,6 +10,7 @@ namespace EscapeFire.UI
         {
             if (level == null) return false;
             Course.Current = level;
+            EscapeFire.Generation.GeneratedScenario.Origin = "";
             GameSession.Begin(level.TrainingMode, studentId);
             SessionResult.Reset();
             if (level.InLab)

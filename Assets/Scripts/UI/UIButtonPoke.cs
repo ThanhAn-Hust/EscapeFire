@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace EscapeFire.UI
 {
@@ -26,10 +27,15 @@ namespace EscapeFire.UI
         }
 
         private bool _armPending;
+        private XRSimpleInteractable _touch;
+        private float _touchedAt = -10f;
+
+        private void Awake() => _touch = GetComponent<XRSimpleInteractable>();
 
         private void Update()
         {
-            if (_armPending && Time.unscaledTime - _shownAt >= 0.5f)
+            if (_touch != null && _touch.isSelected) _touchedAt = Time.unscaledTime;
+            if (_armPending && Time.unscaledTime - _shownAt >= 0.5f && Time.unscaledTime - _touchedAt >= 0.4f)
             {
                 _armPending = false;
                 GetComponent<Button>().interactable = true;
@@ -49,6 +55,10 @@ namespace EscapeFire.UI
             _last = Time.unscaledTime;
             Presses++;
             button.onClick.Invoke();
+            // one touch, one click: the UI module would click this button again when the finger lifts, so it stays inert
+            // until shortly after the finger has left
+            _touchedAt = Time.unscaledTime;
+            if (isActiveAndEnabled && button.interactable) { button.interactable = false; _armPending = true; }
         }
     }
 }

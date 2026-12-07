@@ -68,7 +68,7 @@ namespace EscapeFire.EditorTools
             var quizGo = new GameObject("[FinalQuiz]");
             var quiz = quizGo.AddComponent<FinalQuizController>();
             CreateButton(menuPanel, "3. TRẮC NGHIỆM TỔNG (12 câu)", new Vector2(0f, -165f), quiz.Begin, 700f, new Color(0.1f, 0.5f, 0.45f));
-            CreateButton(menuPanel, "4. THỬ THÁCH PHÒNG LẠ (AI tạo)", new Vector2(0f, -265f), menu.StartGeneratedRoom, 700f, new Color(0.45f, 0.25f, 0.65f));
+            CreateButton(menuPanel, "4. THỬ THÁCH PHÒNG LẠ", new Vector2(0f, -265f), menu.StartGeneratedRoom, 700f, new Color(0.45f, 0.25f, 0.65f));
             // CC BY 4.0 attribution of the Mentor's voice (Piper vi_VN-vais1000, VAIS-1000 corpus)
             CreateText(menuPanel, "Credits", "Giọng Mentor: Piper (MIT) · dữ liệu giọng VAIS-1000 (CC BY 4.0)", 16, new Vector2(0f, -460f), new Vector2(960f, 30f)).color = new Color(0.6f, 0.65f, 0.72f);
 
@@ -134,15 +134,23 @@ namespace EscapeFire.EditorTools
             var controllerGo = new GameObject("[AAR]");
             var aar = controllerGo.AddComponent<AARController>();
 
-            var headline = CreateText(canvas, "Headline", "KẾT QUẢ DIỄN TẬP", 60, new Vector2(0f, 360f), new Vector2(1300f, 100f));
-            var summary = CreateText(canvas, "Summary", "", 28, new Vector2(-330f, 90f), new Vector2(660f, 480f), TextAlignmentOptions.TopLeft);
-            var log = CreateText(canvas, "ComplianceLog", "", 20, new Vector2(350f, 170f), new Vector2(640f, 300f), TextAlignmentOptions.TopLeft);
-            var debrief = CreateText(canvas, "AIDebrief", "", 24, new Vector2(350f, -90f), new Vector2(640f, 200f), TextAlignmentOptions.TopLeft);
+            // everything that tells the score lives on one panel, hidden while the learner judges the drill (Kolb)
+            var results = CreatePanel(canvas, "ResultPanel", new Color(0f, 0f, 0f, 0f));
+            var headline = CreateText(results, "Headline", "KẾT QUẢ DIỄN TẬP", 60, new Vector2(0f, 360f), new Vector2(1300f, 100f));
+            var summary = CreateText(results, "Summary", "", 28, new Vector2(-330f, 35f), new Vector2(660f, 540f), TextAlignmentOptions.TopLeft);
+            var selfCheck = CreateText(results, "SelfCheck", "", 22, new Vector2(350f, 215f), new Vector2(640f, 190f), TextAlignmentOptions.TopLeft);
+            var log = CreateText(results, "ComplianceLog", "", 20, new Vector2(350f, 25f), new Vector2(640f, 170f), TextAlignmentOptions.TopLeft);
+            log.overflowMode = TextOverflowModes.Truncate;
+            var debrief = CreateText(results, "AIDebrief", "", 24, new Vector2(350f, -155f), new Vector2(640f, 170f), TextAlignmentOptions.TopLeft);
             debrief.color = new Color(0.6f, 0.9f, 1f);
+            FitInBox(summary, 12f); // long texts shrink instead of running over the buttons
+            FitInBox(debrief, 14f);
             SetPrivateField(aar, "headlineText", headline);
             SetPrivateField(aar, "summaryText", summary);
             SetPrivateField(aar, "logText", log);
             SetPrivateField(aar, "debriefText", debrief);
+            SetPrivateField(aar, "selfCheckText", selfCheck);
+            SetPrivateField(aar, "resultPanel", results.gameObject);
 
             // Holographic mini-map table with the replayed path (red = standing in smoke).
             var table = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -159,10 +167,27 @@ namespace EscapeFire.EditorTools
             radar.transform.rotation = Quaternion.Euler(0f, 40f, 0f);
             radar.AddComponent<RadarChartView>();
 
-            CreateButton(canvas, "LÀM LẠI BÀI TẬP", new Vector2(-260f, -300f), aar.Retry, 480f);
-            CreateButton(canvas, "VỀ MENU CHÍNH", new Vector2(260f, -300f), aar.BackToMenu, 480f);
-            CreateButton(canvas, "MÀN TIẾP THEO", new Vector2(0f, -395f), aar.NextLevel, 480f, new Color(0.12f, 0.5f, 0.3f));
-            SetPrivateField(aar, "nextLevelButton", canvas.Find("Button_MÀN TIẾP THEO").gameObject);
+            CreateButton(results, "LÀM LẠI BÀI TẬP", new Vector2(-260f, -300f), aar.Retry, 480f);
+            CreateButton(results, "VỀ MENU CHÍNH", new Vector2(260f, -300f), aar.BackToMenu, 480f);
+            CreateButton(results, "MÀN TIẾP THEO", new Vector2(0f, -395f), aar.NextLevel, 480f, new Color(0.12f, 0.5f, 0.3f));
+            SetPrivateField(aar, "nextLevelButton", results.Find("Button_MÀN TIẾP THEO").gameObject);
+
+            var assess = CreatePanel(canvas, "AssessPanel", new Color(0f, 0f, 0f, 0f));
+            CreateText(assess, "AssessTitle", "TRƯỚC KHI XEM ĐIỂM", 52, new Vector2(0f, 365f), new Vector2(1300f, 80f));
+            CreateText(assess, "AssessHint", "Bạn nghĩ mình làm CHƯA ĐÚNG bước nào? Bấm để chọn (bấm lại để bỏ). Không chọn gì nghĩa là bạn cho rằng bước nào cũng đúng.",
+                28, new Vector2(0f, 270f), new Vector2(1250f, 90f));
+            var toggles = new Button[8];
+            UnityAction[] toggle = { aar.Toggle0, aar.Toggle1, aar.Toggle2, aar.Toggle3, aar.Toggle4, aar.Toggle5, aar.Toggle6, aar.Toggle7 };
+            for (int i = 0; i < toggles.Length; i++)
+                toggles[i] = CreateButton(assess, "BƯỚC " + (i + 1), new Vector2(i % 2 == 0 ? -330f : 330f, 160f - (i / 2) * 105f), toggle[i], 640f);
+            CreateButton(assess, "XEM KẾT QUẢ", new Vector2(0f, -300f), aar.Reveal, 480f, new Color(0.12f, 0.5f, 0.3f));
+            SetPrivateField(aar, "assessPanel", assess.gameObject);
+            var aarSo = new SerializedObject(aar);
+            var toggleArray = aarSo.FindProperty("assessButtons");
+            toggleArray.arraySize = toggles.Length;
+            for (int i = 0; i < toggles.Length; i++) toggleArray.GetArrayElementAtIndex(i).objectReferenceValue = toggles[i];
+            aarSo.ApplyModifiedPropertiesWithoutUndo();
+            assess.gameObject.SetActive(false);
 
             SaveScene(scene, AARPath);
         }
@@ -413,6 +438,14 @@ namespace EscapeFire.EditorTools
         }
 
         /// <summary>A full-size panel on a canvas (to swap groups of controls).</summary>
+        private static void FitInBox(TextMeshProUGUI text, float smallest)
+        {
+            text.fontSizeMax = text.fontSize;
+            text.fontSizeMin = smallest;
+            text.enableAutoSizing = true;
+            text.overflowMode = TextOverflowModes.Truncate;
+        }
+
         private static RectTransform CreatePanel(RectTransform canvas, string name, Color background)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));

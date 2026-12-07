@@ -48,6 +48,8 @@ namespace EscapeFire.Scenario
             var scorecard = AfterActionReport.BuildScorecard(facts);
             // VL.1: what this drill showed about each PCCC skill, folded into the learner's skill model
             var observations = SkillEvidence.FromDrill(facts);
+            var coach = FindFirstObjectByType<GuidedCoach>();
+            if (coach != null) Scaffolding.MarkHints(observations, coach.HintsUsed);
             var skills = SkillStore.Record(observations);
             var radar = AfterActionReport.BuildRadar(facts, scorecard);
             string debrief = AfterActionReport.TemplateDebrief(facts, scorecard);

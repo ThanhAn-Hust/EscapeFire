@@ -33,7 +33,7 @@ namespace EscapeFire.UI
             menuPanel.SetActive(false);
             coursePanel.SetActive(true);
             int first = 0;
-            for (int i = 0; i < Course.Levels.Count; i++) if (Course.Unlocked(i, requireProgression) && !Course.Passed(Course.Levels[i].Id)) { first = i; break; }
+            for (int i = 0; i < Course.Levels.Count; i++) if (!Course.Passed(Course.Levels[i].Id)) { first = i; break; }
             Refresh();
             Select(first);
         }
@@ -62,7 +62,10 @@ namespace EscapeFire.UI
             }
             int best = Course.BestScore(l.Id);
             if (best >= 0) sb.Append($"\n\n<color=#7CFC9A>Điểm cao nhất: {best}/100 · {Course.Stars(l.Id)}/3 sao</color>");
-            if (!open) sb.Append($"\n\n<color=#FF8A7A>Đang khoá: {(i == 0 ? "học BÀI GIẢNG trước" : $"qua màn {i} trước")}.</color>");
+            if (!open) sb.Append($"\n\n<color=#FF8A7A>Đang khoá. {Course.LockReason(i)}</color>");
+            briefText.enableAutoSizing = true; // a lock explanation can list several skills
+            briefText.fontSizeMax = 25f;
+            briefText.fontSizeMin = 17f;
             briefText.text = sb.ToString();
             startButton.SetActive(open);
             for (int k = 0; k < levelButtons.Length; k++)

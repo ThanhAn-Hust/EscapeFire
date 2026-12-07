@@ -162,7 +162,8 @@ def normalize(spec: dict) -> dict:
     s["room_type"] = str(s["room_type"]).lower()
     s["fire"]["source"] = str(s["fire"]["source"]).lower()
     s["fire"]["class"] = str(s["fire"]["class"]).upper()
-    for f in s.get("furniture", []):
+    s["furniture"] = s.get("furniture") or []
+    for f in s["furniture"]:
         f["category"] = str(f["category"]).lower()
         f["count"] = int(f["count"])
     for x in s["extinguishers"]:

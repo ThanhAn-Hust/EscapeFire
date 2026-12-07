@@ -764,7 +764,14 @@ namespace EscapeFire.Tests.PlayMode
             SceneManager.sceneLoaded -= OnSceneLoaded;
             var ctrl = Object.FindFirstObjectByType<EscapeFire.UI.AARController>();
             if (ctrl != null) SetField(ctrl, "debriefTimeoutSeconds", 45);
+            if (ctrl != null) ctrl.StartCoroutine(RevealAfterAMoment(ctrl));
             foreach (var cam in Object.FindObjectsByType<Camera>(FindObjectsSortMode.None)) if (cam != _cam) cam.enabled = false;
+        }
+
+        private static IEnumerator RevealAfterAMoment(EscapeFire.UI.AARController aar)
+        {
+            yield return new WaitForSecondsRealtime(4f); // show the self-assessment board, then the results
+            aar.Reveal();
         }
 
         private void SetupRig()

@@ -33,7 +33,9 @@ namespace EscapeFire.Analytics
         {
             var model = Load();
             model.BeginSession();
-            foreach (var o in observations) model.Observe(o.Skill, o.Correct, guess);
+            // done right only after help = weaker evidence of knowing it
+            foreach (var o in observations)
+                model.Observe(o.Skill, o.Correct, o.Correct ? Mathf.Max(guess, Scaffolding.GuessWhenCorrect(o.Hint)) : guess);
             Save(model);
             return model;
         }

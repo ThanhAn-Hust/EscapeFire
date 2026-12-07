@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EscapeFire — Giảng viên tạo phòng</title>
+<style>
+  body { font-family: system-ui, "Segoe UI", sans-serif; max-width: 760px; margin: 0 auto; padding: 16px; color: #1c2430; background: #f6f7f9; }
+  h1 { font-size: 1.35rem; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 90px; padding: 10px; font: inherit; border: 1px solid #b8c0cc; border-radius: 6px; }
+  button, select { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #b8c0cc; background: #fff; }
+  button.primary { background: #b3261e; border-color: #b3261e; color: #fff; }
+  button:disabled { opacity: .5; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .card { background: #fff; border: 1px solid #dde1e8; border-radius: 8px; padding: 14px; margin: 14px 0; }
+  .warn { background: #fff4d6; border-color: #e0b040; }
+  .ok { color: #18703a; }
+  .err { color: #b3261e; }
+  dt { font-weight: 600; margin-top: 8px; }
+  dd { margin: 2px 0 0 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Tạo phòng diễn tập PCCC bằng mô tả</h1>
+<p>Gõ mô tả, xem trước, rồi gửi vào kính. Trên kính, bấm <b>4. THỬ THÁCH PHÒNG LẠ</b> để mở phòng mới nhất.</p>
+
+<textarea id="prompt" maxlength="500" placeholder="Ví dụ: Thư viện tầng 2 nhiều giá sách, cháy từ thùng rác, có sinh viên hoảng loạn"></textarea>
+<div class="row">
+  <label>Cấp độ <select id="level"><option>1</option><option>2</option><option>3</option></select></label>
+  <button id="generate" class="primary">Tạo phòng</button>
+  <span id="status" role="status"></span>
+</div>
+
+<div id="preview" class="card" hidden>
+  <div id="fallback" class="card warn" hidden></div>
+  <h2 id="title"></h2>
+  <dl id="details"></dl>
+  <div class="row">
+    <button id="publish" class="primary">Gửi vào kính</button>
+    <span id="published" role="status"></span>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Phòng đã gửi</h2>
+  <ol id="rooms"></ol>
+</div>
+
+<script>
+const ROOM = { lab: "Phòng máy / thí nghiệm", library: "Thư viện", office: "Văn phòng", canteen: "Căng-tin", workshop: "Xưởng thực hành" };
+const THING = { desk: "bàn làm việc", computer_desk: "bàn máy tính", chair: "ghế", table: "bàn", round_table: "bàn tròn",
+  conference_table: "bàn họp", drafting_table: "bàn vẽ", bookshelf: "giá sách", cabinet: "tủ", server_rack: "tủ server",
+  chemical_cabinet: "tủ hóa chất", kitchen_counter: "quầy bếp", fridge: "tủ lạnh", vending_machine: "máy bán hàng",
+  couch: "ghế sofa", printer: "máy in", trash_bin: "thùng rác", cardboard_boxes: "thùng các-tông", cart: "xe đẩy",
+  divider: "vách ngăn", plant: "chậu cây" };
+const WALL = { north: "bắc", south: "nam", east: "đông", west: "tây" };
+const AGENT = { CO2: "bình CO2", WaterFoam: "bình nước/bọt" };
+const NPC = { weak: "người yếu, còn tỉnh", unconscious: "người bất tỉnh", panic: "người hoảng loạn" };
+
+const $ = id => document.getElementById(id);
+let current = null;
+
+async function call(url, body) {
+  const options = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined;
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(JSON.stringify(data.detail ?? data));
+  return data;
+}
+
+function say(element, text, kind) {
+  element.textContent = text;
+  element.className = kind || "";
+}
+
+function show(result, prompt) {
+  const s = result.spec;
+  current = { spec: s, prompt, source: result.source };
+  const fallback = $("fallback");
+  fallback.hidden = result.source !== "template";
+  fallback.textContent = "AI KHÔNG tạo được phòng theo mô tả này. Dưới đây là PHÒNG MẪU có sẵn, không phải phòng do AI viết. Lý do: "
+    + (result.errors || []).join(", ");
+  $("title").textContent = s.title;
+  const rows = [
+    ["Loại phòng", `${ROOM[s.room_type] || s.room_type}, ${s.width_m} × ${s.depth_m} m, cấp ${s.level}`],
+    ["Nguồn cháy", `${THING[s.fire.source] || s.fire.source} (lớp ${s.fire.class})`],
+    ["Bình chữa cháy", s.extinguishers.map(x => `${x.count || 1} ${AGENT[x.type] || x.type}`).join(", ")],
+    ["Lối thoát", s.exits.map(e => `tường ${WALL[e.wall] || e.wall}`).join(", ")],
+    ["Đồ đạc", (s.furniture || []).map(f => `${f.count} ${THING[f.category] || f.category}`).join(", ") || "không có"],
+    ["Người cần giúp", (s.npcs || []).map(n => NPC[n.role] || n.role).join(", ") || "không có"],
+    ["Mục tiêu học", s.learning_goals.join(", ")],
+  ];
+  const list = $("details");
+  list.replaceChildren();
+  for (const [name, value] of rows) {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = name;
+    dd.textContent = value;
+    list.append(dt, dd);
+  }
+  say($("published"), "");
+  $("preview").hidden = false;
+}
+
+async function refresh() {
+  const { rooms } = await call("/rooms");
+  const list = $("rooms");
+  list.reversed = true;
+  list.replaceChildren(...rooms.slice(0, 10).map((r, i) => {
+    const li = document.createElement("li");
+    li.textContent = `${r.title} — ${ROOM[r.room_type] || r.room_type}, ${r.created}`
+      + (r.source === "template" ? " (phòng mẫu)" : "") + (i === 0 ? " ← kính sẽ mở phòng này" : "");
+    return li;
+  }));
+}
+
+$("generate").addEventListener("click", async () => {
+  const prompt = $("prompt").value.trim();
+  if (prompt.length < 3) return say($("status"), "Hãy gõ mô tả phòng.", "err");
+  $("generate").disabled = true;
+  $("preview").hidden = true;
+  say($("status"), "AI đang viết phòng, có thể mất tới một phút…");
+  try {
+    show(await call("/scenario/generate", { prompt, level: Number($("level").value) }), prompt);
+    say($("status"), "");
+  } catch (error) {
+    say($("status"), "Không tạo được: " + error.message, "err");
+  } finally {
+    $("generate").disabled = false;
+  }
+});
+
+$("publish").addEventListener("click", async () => {
+  if (!current) return;
+  try {
+    await call("/rooms", current);
+    say($("published"), "Đã gửi. Bấm nút 4 trên kính để mở.", "ok");
+    await refresh();
+  } catch (error) {
+    say($("published"), "Không gửi được: " + error.message, "err");
+  }
+});
+
+refresh().catch(() => {});
+</script>
+</body>
+</html>
