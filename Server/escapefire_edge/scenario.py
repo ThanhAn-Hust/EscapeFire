@@ -233,11 +233,19 @@ def template_for(prompt: str) -> dict:
 
 # ---------------------------------------------------------------------------------------------------- LLM generation
 
+def _suitable_extinguishers(fire_class: str) -> list[str]:
+    return [k for k, v in catalog.scenario()["extinguishers"].items() if fire_class in v["classes"]]
+
+
+def _extinguisher_rule(fire_class: str) -> str:
+    return f"cháy lớp {fire_class} thì extinguishers phải có type {' hoặc '.join(_suitable_extinguishers(fire_class))}"
+
+
 def _system_prompt() -> str:
     cfg = catalog.scenario()
     rooms = "\n".join(f"- {k} ({v['name']}): đồ đạc được dùng: {', '.join(v['categories'])}" for k, v in cfg["room_types"].items())
     sources = ", ".join(f"{k}={v}" for k, v in cfg["fire_sources"].items())
-    ext = ", ".join(f"{k} dập lớp {'/'.join(v['classes'])}" for k, v in cfg["extinguishers"].items())
+    ext = "; ".join(_extinguisher_rule(c) for c in cfg["fire_classes"])
     classes = ", ".join(f"{k}: {v}" for k, v in cfg["fire_classes"].items())
     example = TEMPLATES["library"]
     import json as _json
@@ -247,14 +255,14 @@ LOẠI PHÒNG VÀ ĐỒ ĐẠC:
 {rooms}
 NGUỒN CHÁY (loại đồ = lớp cháy): {sources}
 LỚP CHÁY: {classes}
-BÌNH CHỮA CHÁY: {ext}
+BÌNH CHỮA CHÁY (chọn theo lớp cháy, chọn sai bị từ chối): {ext}.
 NPC: role weak (còn tỉnh, yếu), unconscious (bất tỉnh), panic (hoảng loạn); tối đa {cfg['max_npcs']}.
 MỤC TIÊU HỌC (mã luật): {', '.join(catalog.rules())}
 
 RÀNG BUỘC:
 - Rộng {cfg['width_m']['min']}-{cfg['width_m']['max']} m, sâu {cfg['depth_m']['min']}-{cfg['depth_m']['max']} m; phòng > {cfg['two_exits_above_m2']} m² phải có >= 2 lối ra; lối ra: wall north|south|east|west, position 0.1-0.9.
 - Đồ đạc chiếm tối đa {int(cfg['max_furniture_cover'] * 100)}% diện tích sàn; mỗi loại 1-20 cái; nguồn cháy phải là đồ có trong phòng.
-- Phải có ít nhất 1 bình dập được đúng lớp cháy (cháy điện E: chỉ CO2). level 1-3. title <= {TITLE_MAX} ký tự.
+- level 1-3. title <= {TITLE_MAX} ký tự.
 
 Đầu ra là MỘT JSON đúng dạng ví dụ:
 {_json.dumps(example, ensure_ascii=False)}"""
@@ -281,11 +289,13 @@ async def generate_scenario(llm: LLMClient, req: ScenarioRequest, timeout_s: flo
     started = time.perf_counter()
     user = f"Mô tả của giảng viên: {req.prompt}\nCấp độ mong muốn: {req.level}\nHãy viết ScenarioSpec JSON."
     errors: list[str] = []
+    spec = None
     attempts = 0
     for attempt in range(2):  # first try + one repair round with the validator's errors
         attempts += 1
         prompt = user if attempt == 0 else (
-            user + f"\nBản trước bị từ chối vì: {', '.join(errors[:6])}. Sửa đúng các lỗi đó và trả lại JSON đầy đủ.")
+            user + f"\nBản trước bị từ chối vì: {', '.join(errors[:6])}. Sửa đúng các lỗi đó và trả lại JSON đầy đủ."
+            + _repair_hint(spec, errors))
         try:
             raw = await asyncio.wait_for(llm.complete(SCENARIO_SYSTEM, prompt), timeout=timeout_s)
         except asyncio.TimeoutError:
@@ -302,6 +312,14 @@ async def generate_scenario(llm: LLMClient, req: ScenarioRequest, timeout_s: flo
     spec = template_for(req.prompt)
     spec["level"] = req.level
     return ScenarioResponse(ok=True, spec=spec, source="template", errors=errors, attempts=attempts, latency_ms=_ms(started))
+
+
+def _repair_hint(spec: dict | None, errors: list[str]) -> str:
+    """A bare error code does not say what to change; for the extinguisher, name the type that is needed."""
+    if "no_suitable_extinguisher" not in errors:
+        return ""
+    fire_class = str(spec["fire"]["class"]).upper()
+    return f" Cụ thể: {_extinguisher_rule(fire_class)}." if _suitable_extinguishers(fire_class) else ""
 
 
 def _ms(started: float) -> float:

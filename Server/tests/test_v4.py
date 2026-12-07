@@ -109,6 +109,23 @@ def test_generate_repairs_once_with_the_validator_errors():
     assert r.ok and r.source == "llm_repaired" and r.attempts == 2
 
 
+@pytest.mark.parametrize("fire_class, needed", [("A", "WaterFoam"), ("D", None)])
+def test_repair_round_names_the_extinguisher_the_fire_needs(fire_class, needed):
+    asked = []
+
+    class Recorder(ScriptedLLM):
+        async def complete(self, system, user):
+            asked.append(user)
+            return await super().complete(system, user)
+
+    bad = dict(TEMPLATES["library"], fire={"source": "bookshelf", "class": fire_class},
+               extinguishers=[{"type": "CO2", "count": 1}])
+    _run(generate_scenario(Recorder([json.dumps(bad)]), ScenarioRequest(prompt="thư viện cháy")))
+    assert "no_suitable_extinguisher" in asked[1]
+    assert ("Cụ thể:" in asked[1]) == (needed is not None)
+    assert needed is None or needed in asked[1]
+
+
 def test_generate_falls_back_to_template_after_two_bad_answers():
     llm = ScriptedLLM(["not json", '{"room_type": "spaceship"}'])
     r = _run(generate_scenario(llm, ScenarioRequest(prompt="thư viện cháy", level=2)))
