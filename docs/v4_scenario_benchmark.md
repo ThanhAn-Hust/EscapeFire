@@ -62,7 +62,12 @@ Trên bộ cũ, prompt mới cho 52/60 phòng đúng mô tả (trước đó 11/
 - "Phòng thí nghiệm hóa" 0/3: AI viết phòng hợp lệ nhưng sai loại phòng.
 - "Căng-tin nhỏ một cửa" 0/3: `needs_two_exits`.
 
-**Chưa kiểm:** các phòng này mới qua kiểm duyệt của máy chủ; chưa kiểm phần dựng bố cục trong game với phòng do Gemma thật viết.
+### Dựng trong game phòng do Gemma thật viết
+
+- Gemma viết thêm một lượt cho 40 câu mô tả (hai bộ): 35 phòng của AI, 5 phòng mẫu.
+- **35/35 phòng dựng được** trong scene thật (`V7RealRoomsTests`, đặt `ESCAPEFIRE_ROOMS_DIR`). 4 phòng đông đồ bị bộ xếp bố cục bỏ bớt vài món (còn 24/32, 25/35, 31/36, 17/22) để còn lối đi.
+- **Đầu-cuối đạt:** gõ mô tả trên `/teacher` → Gemma viết → gửi → bấm nút 4 mở đúng phòng, đi ra lối thoát thì thắng (`V7TeacherRoomTests` với `ESCAPEFIRE_E2E_SERVER`). Một phòng, chạy trên máy tính với kính giả lập.
+- **Phát hiện:** cả 35 phòng đều có người cần giúp, 31 phòng có từ 2 người; 22 phòng đúng cặp "bất tỉnh + yếu", dù đa số mô tả không nhắc tới ai. Bảng điểm ở trên không chấm mục này. Giảng viên nên xem trước khi gửi.
 
 ### Prompt → ScenarioSpec — bộ `heldout`, 20 mô tả × 3 lượt, LLM: gemma3:4b, 2026-12-07 20:30 — prompt cũ
 
