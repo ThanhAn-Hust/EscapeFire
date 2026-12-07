@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from escapefire_edge.app import SCENARIO_MAX_TOKENS  # noqa: E402
 from escapefire_edge.llm import OllamaClient  # noqa: E402
 from escapefire_edge.scenario import TEMPLATES, ScenarioRequest, generate_scenario  # noqa: E402
 
@@ -78,12 +79,15 @@ async def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
-    llm = TemplateLLM() if args.dry_run else OllamaClient(model=args.model, timeout_s=60.0)
+    # the same limits as the server: 30 s per attempt, room-sized replies
+    llm = TemplateLLM() if args.dry_run else OllamaClient(model=args.model, timeout_s=32.0, num_predict=SCENARIO_MAX_TOKENS)
+    if not args.dry_run:
+        await llm.complete("Trả lời JSON.", "{}")  # load the model before timing
     rows, sources, errors, rooms, latencies, sets = [], Counter(), Counter(), Counter(), [], set()
     ai = room_ok = fire_ok = both_ok = 0
     for prompt, expected in zip(PROMPTS, EXPECTED):
         started = time.perf_counter()
-        r = await generate_scenario(llm, ScenarioRequest(prompt=prompt), timeout_s=60.0)
+        r = await generate_scenario(llm, ScenarioRequest(prompt=prompt), timeout_s=30.0)
         latencies.append((time.perf_counter() - started) * 1000.0)
         sources[r.source] += 1
         for e in r.errors:
