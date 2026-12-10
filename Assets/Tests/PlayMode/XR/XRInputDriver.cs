@@ -151,6 +151,28 @@ namespace EscapeFire.Tests.PlayMode.XR
             Flush();
         }
 
+        public IEnumerator PlayRecording(EscapeFire.Diagnostics.PoseRecording recording)
+        {
+            if (recording == null || recording.frames == null) yield break;
+            for (int i = 0; i < recording.frames.Count; i++)
+            {
+                var f = recording.frames[i];
+                SetHead(EscapeFire.Diagnostics.PoseRecording.ToVector3(f.headPos),
+                        EscapeFire.Diagnostics.PoseRecording.ToQuaternion(f.headRot));
+                SetHand(Hand.Left,
+                        EscapeFire.Diagnostics.PoseRecording.ToVector3(f.leftPos),
+                        EscapeFire.Diagnostics.PoseRecording.ToQuaternion(f.leftRot));
+                SetHand(Hand.Right,
+                        EscapeFire.Diagnostics.PoseRecording.ToVector3(f.rightPos),
+                        EscapeFire.Diagnostics.PoseRecording.ToQuaternion(f.rightRot));
+                Grip(Hand.Left, f.leftGrip >= 0.5f);
+                Trigger(Hand.Left, f.leftTrigger);
+                Grip(Hand.Right, f.rightGrip >= 0.5f);
+                Trigger(Hand.Right, f.rightTrigger);
+                yield return new WaitForFixedUpdate();
+            }
+        }
+
         private ref XRSimulatedControllerState State(Hand hand)
         {
             if (hand == Hand.Left) return ref _ls;
