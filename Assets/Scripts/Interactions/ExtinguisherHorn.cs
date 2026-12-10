@@ -26,6 +26,9 @@ namespace EscapeFire.Interactions
         private Quaternion _restLocalRot;
         private XRBaseInputInteractor _holder;
         private LineRenderer _hose;
+        private Vector3 _smoothedPos;
+        private Quaternion _smoothedRot;
+        private bool _hasSmoothed;
 
         public bool IsHeld => _holder != null;
 
@@ -68,11 +71,30 @@ namespace EscapeFire.Interactions
                 Vector3 root = hoseRoot != null ? hoseRoot.position : bottle.transform.position;
                 Vector3 fromRoot = target - root;
                 if (fromRoot.magnitude > hoseLength) target = root + fromRoot.normalized * hoseLength; // hose is taut
-                transform.SetPositionAndRotation(target, h.rotation);
+                if (!_hasSmoothed)
+                {
+                    _smoothedPos = target;
+                    _smoothedRot = h.rotation;
+                    _hasSmoothed = true;
+                }
+                else
+                {
+                    _smoothedPos = HeavyObjectMath.HoseSmoothStep(_smoothedPos, target, Time.deltaTime);
+                    _smoothedRot = Quaternion.Slerp(_smoothedRot, h.rotation, 1f - Mathf.Exp(-14f * Time.deltaTime));
+                }
+                Vector3 recoil = extinguisher != null && extinguisher.IsSpraying
+                    ? _smoothedRot * HeavyObjectMath.SprayRecoilOffset(extinguisher.Flow, Time.time)
+                    : Vector3.zero;
+                transform.SetPositionAndRotation(_smoothedPos + recoil, _smoothedRot);
             }
             else
             {
-                transform.SetLocalPositionAndRotation(_restLocalPos, _restLocalRot);
+                _hasSmoothed = false;
+                float droop = SecondHand.IsHeld(bottle) ? HeavyObjectMath.OneHandDroopDegrees(6f, false) : 0f;
+                Vector3 recoil = extinguisher != null && extinguisher.IsSpraying
+                    ? HeavyObjectMath.SprayRecoilOffset(extinguisher.Flow, Time.time)
+                    : Vector3.zero;
+                transform.SetLocalPositionAndRotation(_restLocalPos + recoil, _restLocalRot * Quaternion.Euler(droop, 0f, 0f));
             }
             DrawHose();
         }

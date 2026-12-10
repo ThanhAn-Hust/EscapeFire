@@ -48,6 +48,15 @@ namespace EscapeFire.Interactions
             return Vector3.ClampMagnitude(currentVel + accel * dt, p.MaxLinearSpeed);
         }
 
+        public static Vector3 StepLinearPDForMass(Vector3 currentPos, Vector3 currentVel, Vector3 targetPos, float dt, PhysicsHandParams p, float massKg)
+        {
+            float factor = HeavyObjectMath.MassFollowFactor(massKg);
+            var scaled = p;
+            scaled.PositionKp *= factor;
+            scaled.MaxLinearSpeed *= factor;
+            return StepLinearPD(currentPos, currentVel, targetPos, dt, scaled);
+        }
+
         public static Vector3 StepAngularPD(Quaternion currentRot, Vector3 currentAngVel, Quaternion targetRot, float dt, PhysicsHandParams p)
         {
             if (dt <= 0f) return Vector3.zero;

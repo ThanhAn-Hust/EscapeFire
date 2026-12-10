@@ -21,7 +21,8 @@ namespace EscapeFire.Interactions
         [Tooltip("Hangs on its wall bracket (kinematic) until first grabbed; physics only after the learner lets go.")]
         [SerializeField] private bool mountedOnWall = true;
 
-        [Header("Haptics")]
+        [Header("Haptics & Weight")]
+        [SerializeField] private float massKg = 6.0f;
         [SerializeField] private float sprayHapticAmplitude = 0.25f;
         [SerializeField] private float shockHapticAmplitude = 1.0f;
         [SerializeField] private float shockHapticDuration = 0.6f;
@@ -33,6 +34,7 @@ namespace EscapeFire.Interactions
 
         public bool IsHeld => _grab != null && _grab.isSelected;
         public FireExtinguisher Extinguisher => _extinguisher;
+        public float MassKg => massKg;
 
         private void Awake()
         {
@@ -73,6 +75,8 @@ namespace EscapeFire.Interactions
         private void OnGrabbed(SelectEnterEventArgs args)
         {
             _holder = args.interactorObject as XRBaseInputInteractor;
+            if (massKg >= 3f)
+                HandHaptics.Trigger(_holder, HapticEvent.HeavyLift);
         }
 
         private void OnReleased(SelectExitEventArgs args)
@@ -104,6 +108,7 @@ namespace EscapeFire.Interactions
         }
 
         private float _nextHaptic;
+        private float _nextEmptyHaptic;
 
         /// <summary>
         /// Squeeze (PASS): the lever is analog. Below the valve threshold nothing comes out; above it the flow follows
@@ -116,6 +121,15 @@ namespace EscapeFire.Interactions
             if (squeeze < Hazards.FireSuppressionModel.MinSqueeze)
             {
                 if (_extinguisher.IsSpraying) _extinguisher.StopSpray();
+                return;
+            }
+            if (_extinguisher.IsEmpty)
+            {
+                if (Time.time >= _nextEmptyHaptic)
+                {
+                    _nextEmptyHaptic = Time.time + 0.4f;
+                    HandHaptics.Trigger(_holder, HapticEvent.EmptyExtinguisher);
+                }
                 return;
             }
             _extinguisher.Flow = squeeze;
