@@ -29,6 +29,7 @@ namespace EscapeFire.Player
 
         public float Grip { get; private set; }
         public float Trigger { get; private set; }
+        public PhysicsHand PhysicsHand { get; private set; }
 
         public void Configure(GameObject prefab, bool left, InputActionProperty grip, InputActionProperty trigger)
         {
@@ -62,6 +63,10 @@ namespace EscapeFire.Player
             }
             gripValue.action?.Enable();
             triggerValue.action?.Enable();
+
+            PhysicsHand = GetComponent<PhysicsHand>();
+            if (PhysicsHand == null) PhysicsHand = gameObject.AddComponent<PhysicsHand>();
+            PhysicsHand.Initialize(_visual.gameObject, handModelPrefab, isLeft, localOffset, localEuler);
         }
 
         private void LateUpdate()
@@ -74,16 +79,6 @@ namespace EscapeFire.Player
                 float k = index ? Trigger : thumb ? Mathf.Max(Grip, Trigger) * 0.6f : Grip;
                 bone.localRotation = rest * Quaternion.Euler(curlSign * k * maxCurlDegrees, 0f, 0f);
             }
-
-            // Visible hand stops at solid surfaces (the tracked controller keeps its real pose for interaction).
-            Vector3 target = transform.TransformPoint(localOffset);
-            Vector3 from = _head != null ? _head.position : transform.position;
-            Vector3 dir = target - from;
-            if (dir.sqrMagnitude > 1e-4f && Physics.SphereCast(from, 0.03f, dir.normalized, out var hit, dir.magnitude, blockingLayers, QueryTriggerInteraction.Ignore)
-                && hit.rigidbody == null)
-                _visual.position = hit.point + hit.normal * 0.035f;
-            else
-                _visual.localPosition = localOffset;
         }
     }
 }

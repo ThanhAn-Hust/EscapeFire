@@ -115,6 +115,24 @@ namespace EscapeFire.Interactions
             _holder = null;
         }
 
+        /// <summary>Pushes the hinged leaf or handle physically without requiring a grip.</summary>
+        public void ApplyPhysicalPush(Vector3 contactPoint, Vector3 pushDelta, float dt)
+        {
+            if (IsLatched) return;
+            if (requires != null && Mathf.Abs(requires.Angle) < requiresAngle) return;
+            if (pushDelta.sqrMagnitude < 1e-6f || dt <= 0f) return;
+            Vector3 r = Vector3.ProjectOnPlane(contactPoint - transform.position, AxisWorld);
+            if (r.sqrMagnitude < 1e-4f) return;
+            float torque = Vector3.Dot(Vector3.Cross(r, pushDelta), AxisWorld);
+            float deg = Mathf.Clamp(torque * 180f / Mathf.Max(0.15f, r.magnitude), -180f, 180f) * dt * 16f;
+            SetAngle(Mathf.Clamp(Angle + deg, Mathf.Min(minAngle, maxAngle), Mathf.Max(minAngle, maxAngle)));
+            if (_holder != null)
+            {
+                _angleAtGrab = Angle;
+                _grabRef = Project(_holder.transform.position);
+            }
+        }
+
         private void SetAngle(float a)
         {
             Angle = a;
