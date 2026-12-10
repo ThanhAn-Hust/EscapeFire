@@ -14,7 +14,52 @@ namespace EscapeFire.Tests.PlayMode.XR
     /// </summary>
     public class V8ExtinguisherPassTests : XRSceneTest
     {
+        /// <summary>
+        /// The 6 kg bottle trails a fast hand and catches up when the hand stops (weight), and the light settings come
+        /// back when it is put down.
+        /// </summary>
         [UnityTest]
+        public IEnumerator HeavyBottle_TrailsAFastHand_ThenCatchesUp()
+        {
+            yield return LoadLab();
+            var ext = Object.FindObjectsByType<FireExtinguisher>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
+                .FirstOrDefault(e => e.Type == ExtinguisherType.CO2);
+            var binding = ext.GetComponent<ExtinguisherXRBinding>();
+            var grab = ext.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
+            var handle = ext.transform.Find("CarryHandle");
+            Vector3 grabPos = handle != null ? handle.position : ext.transform.position;
+            float sharpBefore = grab.smoothPositionAmount;
+            yield return StandAt(grabPos - ext.transform.forward * 0.55f + Vector3.up * 0.25f, grabPos);
+            yield return GripAt(Hand.Right, grabPos);
+            yield return Xr.MoveHand(Hand.Right, grabPos + Vector3.up * 0.15f, Quaternion.identity, 0.3f);
+            yield return Xr.Wait(0.8f);
+            Assert.IsTrue(binding.IsHeld);
+            Assert.AreEqual(binding.FollowSharpness, grab.smoothPositionAmount, 1e-3f, "held: the bottle follows with its weight");
+            Assert.Less(binding.FollowSharpness, ExtinguisherXRBinding.LightFollowSharpness * 0.6f, "6 kg follows slower than a light object");
+
+            Vector3 Offset() => ext.transform.position - Xr.HandPosition(Hand.Right);
+            Vector3 rest = Offset();
+            Vector3 from = Xr.HandPosition(Hand.Right), to = from + Xr.Camera.transform.right * 0.4f;
+            float maxLag = 0f;
+            for (float t = 0f; t < 0.15f; t += Time.deltaTime) // a quick 40 cm swing
+            {
+                Xr.SetHand(Hand.Right, Vector3.Lerp(from, to, t / 0.15f), Quaternion.identity);
+                yield return null;
+                maxLag = Mathf.Max(maxLag, (Offset() - rest).magnitude);
+            }
+            Xr.SetHand(Hand.Right, to, Quaternion.identity);
+            yield return Xr.Wait(0.8f);
+            float settled = (Offset() - rest).magnitude;
+            Debug.Log($"[V8 fix] 6 kg bottle: max lag {maxLag * 100f:F1} cm during a 40 cm / 0.15 s swing, {settled * 100f:F1} cm after 0.8 s (follow {binding.FollowSharpness:F1}/s)");
+            Assert.Greater(maxLag, 0.04f, "the heavy bottle trails a fast hand");
+            Assert.Less(settled, 0.015f, "and catches up once the hand stops");
+
+            yield return Release(Hand.Right);
+            yield return Xr.Wait(0.2f);
+            Assert.AreEqual(sharpBefore, grab.smoothPositionAmount, 1e-3f, "put down: its own settings are back");
+        }
+
+                [UnityTest]
         public IEnumerator PASS_FullSequence_PullAimSqueezeSweep_WithHapticsAndAnalogFlow()
         {
             yield return LoadLab();

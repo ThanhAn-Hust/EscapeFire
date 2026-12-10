@@ -77,12 +77,14 @@ namespace EscapeFire.Interactions
             _holder = args.interactorObject as XRBaseInputInteractor;
             if (massKg >= 3f)
                 HandHaptics.Trigger(_holder, HapticEvent.HeavyLift);
+            ApplyWeight();
         }
 
         private void OnReleased(SelectExitEventArgs args)
         {
             _extinguisher.StopSpray();
             _holder = null;
+            RestoreWeight();
             // XRI restores the pre-grab kinematic state on release; once taken off the wall it obeys gravity.
             // Still on its hook (never lifted): it keeps hanging there.
             var mount = GetComponent<ExtinguisherMount>();
@@ -94,7 +96,33 @@ namespace EscapeFire.Interactions
             }
         }
 
-        private void OnTriggerPressed(ActivateEventArgs args)
+        // weight: a heavy bottle trails the hand and turns slowly (XRI target smoothing scaled by 1/sqrt(mass))
+        private bool _weightApplied, _prevSmoothPos, _prevSmoothRot;
+        private float _prevSmoothPosAmount, _prevSmoothRotAmount;
+
+        /// <summary>XRI smoothing amount (1/s) the held bottle follows the hand with: lower = heavier, more lag.</summary>
+        public float FollowSharpness => LightFollowSharpness * HeavyObjectMath.MassFollowFactor(massKg);
+        public const float LightFollowSharpness = 20f;
+
+        private void ApplyWeight()
+        {
+            if (_weightApplied) return;
+            _weightApplied = true;
+            _prevSmoothPos = _grab.smoothPosition; _prevSmoothPosAmount = _grab.smoothPositionAmount;
+            _prevSmoothRot = _grab.smoothRotation; _prevSmoothRotAmount = _grab.smoothRotationAmount;
+            _grab.smoothPosition = true; _grab.smoothPositionAmount = FollowSharpness;
+            _grab.smoothRotation = true; _grab.smoothRotationAmount = FollowSharpness;
+        }
+
+        private void RestoreWeight()
+        {
+            if (!_weightApplied) return;
+            _weightApplied = false;
+            _grab.smoothPosition = _prevSmoothPos; _grab.smoothPositionAmount = _prevSmoothPosAmount;
+            _grab.smoothRotation = _prevSmoothRot; _grab.smoothRotationAmount = _prevSmoothRotAmount;
+        }
+
+                private void OnTriggerPressed(ActivateEventArgs args)
         {
             if (!_extinguisher.IsPinPulled && autoPullPinOnFirstTrigger && GameSession.Mode == TrainingMode.Guided)
             {

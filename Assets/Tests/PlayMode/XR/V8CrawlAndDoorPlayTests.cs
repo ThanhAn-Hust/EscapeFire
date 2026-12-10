@@ -59,6 +59,75 @@ namespace EscapeFire.Tests.PlayMode.XR
             Debug.Log($"[V8 M5] hand crawl distance = {crawl.TotalCrawlDistance:F2} m, rig moved = {moved:F2} m");
             Assert.Greater(crawl.TotalCrawlDistance, 0.5f, "Hand crawl distance should exceed 0.5 m");
             Assert.Greater(moved, 0.5f, "XR Origin should advance > 0.5 m without thumbstick");
+            // 3 strokes of 35 cm: the rig moves as far as the hands pulled, not further (no self-propelling drift)
+            Assert.Less(moved, 3 * 0.35f * 1.1f, "the rig moves no further than the hands pulled");
+            Vector3 after = Flat0(Xr.Origin.transform.position);
+            float crawled = crawl.TotalCrawlDistance;
+            yield return Xr.Wait(0.6f);
+            Assert.AreEqual(crawled, crawl.TotalCrawlDistance, 1e-4f, "hands let go: no more crawling");
+            Assert.Less(Vector3.Distance(after, Flat0(Xr.Origin.transform.position)), 0.01f, "hands let go: the rig stops at once (along the floor)");
+        }
+
+        /// <summary>Standing upright, hands hanging by the sides (well below a door's push bar).</summary>
+        private void StandHandsDown(float yaw)
+        {
+            float headY = TrackingHeadY(1.6f);
+            Vector3 spot = new Vector3(PlayAreaSpot.x, headY, PlayAreaSpot.z);
+            Xr.SetHeadTracking(spot, yaw);
+            Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+            Xr.SetHandTracking(Hand.Left, spot + Xr.TrackingSpace.InverseTransformDirection(q * new Vector3(-0.3f, -0.95f, 0f)), q);
+            Xr.SetHandTracking(Hand.Right, spot + Xr.TrackingSpace.InverseTransformDirection(q * new Vector3(0.3f, -0.95f, 0f)), q);
+        }
+
+        private static Vector3 Flat0(Vector3 v) { v.y = 0f; return v; }
+
+        /// <summary>
+        /// Kneeling at Nam with both hands under his arms (low, grip held) and drawing the hands in is the Rautek hold,
+        /// not crawling: the learner must not slide towards him.
+        /// </summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator HandCrawl_DoesNotFire_WhileHoldingAVictimLow()
+        {
+            yield return Setup(TrainingMode.Guided, new Vector3(0.3f, 0f, -13.15f), 0f);
+            var crawl = Xr.Origin.GetComponent<HandCrawlLocomotion>();
+            var v = GameObject.Find("[RESCUE_V3]").transform.Find("Victim_Nam").GetComponent<EscapeFire.NPC.VictimBody>();
+            yield return KneelAndGrip(v, true);
+            Assert.IsTrue(v.IsDragged, "Rautek hold with both hands");
+            Vector3 start = Xr.Origin.transform.position;
+            float crawlStart = crawl.TotalCrawlDistance;
+            Vector3 look = Flat(v.ChestPoint - Xr.Camera.transform.position);
+            for (int s = 1; s <= 20; s++) // both hands drawn 25 cm towards the rescuer, still low
+            {
+                Vector3 back = -look * (0.25f * s / 20f);
+                Xr.SetHand(Hand.Left, v.Armpit(true) + back, Quaternion.LookRotation(look));
+                Xr.SetHand(Hand.Right, v.Armpit(false) + back, Quaternion.LookRotation(look));
+                yield return null;
+            }
+            yield return Xr.Wait(0.3f);
+            Vector3 d = Xr.Origin.transform.position - start; d.y = 0f;
+            Debug.Log($"[V8 fix] rig moved {d.magnitude * 100f:F1} cm while holding Nam, crawl {crawl.TotalCrawlDistance - crawlStart:F2} m");
+            Assert.AreEqual(crawlStart, crawl.TotalCrawlDistance, 1e-4f, "no hand-crawl while the hands hold the victim");
+            Assert.Less(d.magnitude, 0.02f, "the rescuer did not slide towards the victim");
+        }
+
+        /// <summary>Standing right at a closed fire door, on either side, does not open it: the bar must be pushed.</summary>
+        [UnityTest]
+        public IEnumerator PushBarDoor_Closed_DoesNotOpen_ByStandingAtIt()
+        {
+            yield return Setup(TrainingMode.Guided, new Vector3(0.2f, 0f, -12.4f), 180f);
+            var door = Door("StairwellA", "FireDoor_F3");
+            var barCol = door.GetComponentsInChildren<Collider>(true).FirstOrDefault(c => c.name.ToLowerInvariant().Contains("bar") || c.bounds.size.y < 0.25f);
+            Vector3 barCenter = barCol != null ? barCol.bounds.center : door.transform.position + Vector3.up * 1.0f;
+            StandHandsDown(180f); // hands hanging by the sides before stepping up to the door
+            yield return Xr.Wait(0.3f);
+            foreach (float dz in new[] { 0.25f, 0.15f, -0.2f }) // in front of the bar (push side), then behind the leaf
+            {
+                // Scenario setup: the learner stands this close to the closed door, hands down
+                PlaceRig(new Vector3(barCenter.x, 0f, barCenter.z + dz));
+                StandHandsDown(180f); // not Body(): its hands are held in front of the chest, i.e. on the bar
+                yield return Xr.Wait(1.0f);
+                Assert.IsFalse(door.IsOpen, $"closed fire door opened with the learner standing {dz:F2} m from the bar");
+            }
         }
 
         [UnityTest]
