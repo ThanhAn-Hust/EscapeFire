@@ -51,6 +51,7 @@ namespace EscapeFire.Player
             _last = p; _hasLast = true;
             v.y = 0f;
             if (v.magnitude < minWalkSpeed || !InSmoke(p)) return;
+            if (BothHandsOnVictim()) return; // Rautek drag: no hand free for the wall, not a fault (escorting leaves one free)
 
             SecondsWalkingInSmoke += dt;
             if (HandOnWall()) SecondsTouching += dt;
@@ -64,7 +65,17 @@ namespace EscapeFire.Player
             return false;
         }
 
-        private bool HandOnWall()
+        private static bool IsPerson(Collider c) =>
+            c.GetComponentInParent<EscapeFire.NPC.NPCSimulator>() != null || c.GetComponentInParent<EscapeFire.NPC.VictimBody>() != null ||
+            c.GetComponentInParent<EscapeFire.NPC.PanicRunner>() != null;
+
+        private static bool BothHandsOnVictim()
+        {
+            foreach (var v in EscapeFire.NPC.VictimBody.All) if (v.IsDragged) return true;
+            return false;
+        }
+
+                private bool HandOnWall()
         {
             foreach (var rail in FindObjectsByType<Handrail>(FindObjectsSortMode.None)) if (rail.Touched) return true;
             foreach (var hand in FindObjectsByType<NearFarInteractor>(FindObjectsSortMode.None))
@@ -76,6 +87,7 @@ namespace EscapeFire.Player
                 {
                     var c = _hits[i];
                     if (c.GetComponentInParent<XROrigin>() != null) continue;
+                    if (IsPerson(c)) continue; // a hand on the person you are helping is not a hand on the wall
                     if (c.bounds.size.y < 0.8f) continue; // floor slabs, furniture tops, props
                     Vector3 cp = c.ClosestPoint(h);
                     Vector3 off = h - cp;

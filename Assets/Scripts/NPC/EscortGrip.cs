@@ -26,6 +26,8 @@ namespace EscapeFire.NPC
         private XRBaseInputInteractor _holder;
         private bool _lostHintShown;
         private float _heldSince;
+        private Transform _proxy;  // the hand as she feels it: controller jitter filtered out
+        private readonly EscapeFire.Interactions.OneEuroFilter3 _filter = new EscapeFire.Interactions.OneEuroFilter3(1.0f, 0.5f);
 
         public bool IsSupported => _holder != null;
 
@@ -63,7 +65,11 @@ namespace EscapeFire.NPC
                 }
                 _holder = hand;
                 _heldSince = Time.time;
-                _npc.SetEscortTarget(hand.transform, supportDistance);
+                if (_proxy == null) _proxy = new GameObject(name + "_SupportHand").transform;
+                _filter.Reset(hand.transform.position);
+                _proxy.position = hand.transform.position;
+                _npc.SetEscortTarget(_proxy, supportDistance);
+                EscapeFire.Interactions.HandHaptics.Pulse(hand, 0.35f, 0.12f); // you have her
                 if (!_npc.IsRescued) _npc.RescueNPC();
                 return;
             }
@@ -72,13 +78,20 @@ namespace EscapeFire.NPC
                 Release();
                 return;
             }
+            _proxy.position = _filter.Filter(_holder.transform.position, Time.deltaTime);
             Vector3 gap = _holder.transform.position - transform.position;
             gap.y = 0f;
             if (Time.time - _heldSince > 0.6f && gap.magnitude > loseGripDistance)
             {
+                EscapeFire.Interactions.HandHaptics.Pulse(_holder, 0.8f, 0.25f); // she slipped away
                 Release();
                 EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent("Đi chậm lại! Hoa không theo kịp và đã tuột tay."));
             }
+        }
+
+        private void OnDestroy()
+        {
+            if (_proxy != null) Destroy(_proxy.gameObject);
         }
 
         private void Release()

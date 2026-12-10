@@ -20,6 +20,7 @@ namespace EscapeFire.Tests.PlayMode.XR
     {
         private const float FrontRowZ = -5.6f;
         private const float EastAisleX = 7.0f;
+        private const float AlongFrontWallZ = -6.3f; // the lab's south wall is at z = -7: within arm's reach
 
         private Vector3 _eye;
         private float _eyeHeight = 1.6f;
@@ -50,6 +51,49 @@ namespace EscapeFire.Tests.PlayMode.XR
                     yield return null;
                 }
             }
+        }
+
+        /// <summary>
+        /// Like <see cref="WalkTo"/>, but the free left hand trails along the nearest wall within arm's reach (what the
+        /// lesson asks in smoke: "một tay lần tường"); where there is no wall in reach it is held in front of the chest.
+        /// </summary>
+        private IEnumerator WalkTo_LeftHandOnWall(float speed, params Vector3[] points)
+        {
+            foreach (var target in points)
+            {
+                Vector3 goal = new Vector3(target.x, _eyeHeight, target.z);
+                while (Vector3.Distance(_eye, goal) > 0.02f)
+                {
+                    Vector3 step = Vector3.MoveTowards(_eye, goal, speed * Time.deltaTime) - _eye;
+                    Vector3 r = Xr.HandPosition(Hand.Right) + step;
+                    _eye += step;
+                    Vector3 fwd = Flat(goal - _eye);
+                    Xr.SetHead(_eye, Quaternion.LookRotation(fwd));
+                    Vector3 shoulder = _eye + Vector3.down * 0.3f;
+                    Vector3 left = shoulder + fwd * 0.35f + Vector3.Cross(fwd, Vector3.up) * 0.2f;
+                    if (NearestWall(shoulder, out var hit)) left = hit.point + hit.normal * 0.03f;
+                    Xr.SetHand(Hand.Left, left, Quaternion.LookRotation(fwd));
+                    Xr.SetHand(Hand.Right, r, Xr.HandRotation(Hand.Right));
+                    yield return null;
+                }
+            }
+        }
+
+        private static bool NearestWall(Vector3 from, out RaycastHit best)
+        {
+            best = default;
+            float bestD = 0.8f; // arm's reach
+            for (int i = 0; i < 16; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward;
+                foreach (var h in Physics.RaycastAll(from, dir, bestD, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    if (h.distance >= bestD || Mathf.Abs(h.normal.y) > 0.3f || h.collider.bounds.size.y < 0.8f) continue;
+                    if (h.collider.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>() != null || h.collider.GetComponentInParent<NPCSimulator>() != null) continue;
+                    best = h; bestD = h.distance;
+                }
+            }
+            return bestD < 0.8f;
         }
 
         private void Look(Vector3 target) => Xr.LookAt(_eye, target);
@@ -235,7 +279,9 @@ namespace EscapeFire.Tests.PlayMode.XR
             Shot("08_helping_hoa_up");
             Assert.IsTrue(hoa.IsRescued && grip.IsSupported, "Hoa helped up by the arm");
             Vector3 doorPt = exitDoor.transform.position;
-            yield return WalkTo(0.6f, new Vector3(EastAisleX, 0f, FrontRowZ), new Vector3(doorPt.x + 0.45f, 0f, doorPt.z + 0.75f));
+            // in the smoke: over to the front (south) wall, then along it to the exit, the free hand trailing the wall
+            yield return WalkTo_LeftHandOnWall(0.6f, new Vector3(EastAisleX, 0f, FrontRowZ), new Vector3(EastAisleX, 0f, AlongFrontWallZ),
+                new Vector3(doorPt.x + 0.45f, 0f, AlongFrontWallZ), new Vector3(doorPt.x + 0.45f, 0f, doorPt.z + 0.75f));
             Shot("09_leading_hoa_to_the_door");
             Debug.Log($"[FullDrill] at door: hoa {hoa.transform.position} supported={grip.IsSupported} eye={_eye}");
             Assert.IsTrue(hoa.gameObject.activeInHierarchy, "Hoa does not walk through a closed door");
