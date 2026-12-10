@@ -177,6 +177,9 @@ namespace EscapeFire.NPC
         }
 
         private bool _heldByHand;
+        private float _escortSpeed;
+        /// <summary>m/s² — how fast a supported victim picks up or drops her pace.</summary>
+        public const float EscortAcceleration = 1.6f;
         private EscapeFire.Interactions.ExitDoor _exitDoor;
 
         private float _coughAt = -1f;
@@ -242,7 +245,11 @@ namespace EscapeFire.NPC
             {
                 // weak: slow, bent low, never faster than a supported shuffle
                 float speed = _heldByHand || _handoverDoor != null ? weakWalkSpeed : Mathf.Lerp(walkSpeed, walkSpeed * 1.6f, Mathf.Clamp01((dist - escortDistance) / 2f));
-                transform.position = Vector3.MoveTowards(transform.position, target - toTarget / dist * escortDistance, speed * Time.deltaTime);
+                // smooth start / stop: she speeds up and slows down instead of jumping with the hand, and eases in over
+                // the last 30 cm before the supporting hand
+                speed *= Mathf.Clamp01((dist - escortDistance) / 0.3f + 0.15f);
+                _escortSpeed = Mathf.MoveTowards(_escortSpeed, speed, EscortAcceleration * Time.deltaTime);
+                transform.position = Vector3.MoveTowards(transform.position, target - toTarget / dist * escortDistance, _escortSpeed * Time.deltaTime);
                 SnapToGround();
             }
             if (dist > 0.05f)

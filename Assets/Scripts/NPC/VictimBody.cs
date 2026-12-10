@@ -57,6 +57,30 @@ namespace EscapeFire.NPC
             tiltPivot = pivot; chest = chestMarker; safeZone = safe; victimName = displayName;
         }
 
+        // controller feel: jitter-free hands, a body with weight (it starts, stops and turns smoothly), vibrations
+        [SerializeField] private float followTime = 0.15f;    // s, how long the body takes to catch up with the hands
+        [SerializeField] private float tiltTime = 0.18f;
+        [SerializeField] private float turnSharpness = 6f;    // 1/s, how fast the body lines up behind the hands
+        private readonly OneEuroFilter3 _handFilter = new OneEuroFilter3(1.0f, 0.5f);
+        private Vector3 _heelVel;
+        private float _tiltVel, _yVel, _nextRumble, _nextSnagPulse;
+
+        /// <summary>The hands' midpoint the body follows (filtered), for tests.</summary>
+        public Vector3 HeldPoint => _handFilter.Value;
+        public LimpBody Limbs { get; private set; }
+
+        private void Start()
+        {
+            // the head, arms and legs hang limp (procedural ragdoll), on the shown character model
+            var anim = tiltPivot != null ? tiltPivot.GetComponentInChildren<Animator>() : null;
+            if (anim != null && anim.avatar != null && anim.avatar.isHuman)
+            {
+                Limbs = anim.GetComponent<LimpBody>();
+                if (Limbs == null) Limbs = anim.gameObject.AddComponent<LimpBody>();
+                Limbs.Configure(transform);
+            }
+        }
+
         private void OnEnable()
         {
             _all.Add(this);
@@ -117,6 +141,11 @@ namespace EscapeFire.NPC
             }
             _a = first; _b = second;
             _oneHandSince = -1f;
+            _handFilter.Reset((_a.transform.position + _b.transform.position) * 0.5f);
+            _heelVel = Vector3.zero;
+            _tiltVel = _yVel = 0f;
+            HandHaptics.Pulse(_a, 0.5f, 0.15f); // the weight comes onto both hands
+            HandHaptics.Pulse(_b, 0.5f, 0.15f);
             Say($"Đã đỡ {victimName} (Rautek). Kéo lùi chậm, giữ đầu bạn ấy thấp, đi vào buồng thang bộ.");
         }
 
@@ -127,9 +156,12 @@ namespace EscapeFire.NPC
                 _a = _b = null; // let go: the body is lowered where it is
                 return;
             }
-            Vector3 m = (_a.transform.position + _b.transform.position) * 0.5f;
+            float dt = Time.deltaTime;
+            // controllers shake a little even when held still: the body follows the filtered midpoint of the hands
+            Vector3 m = _handFilter.Filter((_a.transform.position + _b.transform.position) * 0.5f, dt);
             float floor = transform.position.y;
-            _tilt = Mathf.MoveTowards(_tilt, Mathf.Clamp(Mathf.Asin(Mathf.Clamp01((m.y - floor - lyingLift) / armpitLength)) * Mathf.Rad2Deg, 0f, maxTilt), 90f * Time.deltaTime);
+            float tiltGoal = Mathf.Clamp(Mathf.Asin(Mathf.Clamp01((m.y - floor - lyingLift) / armpitLength)) * Mathf.Rad2Deg, 0f, maxTilt);
+            _tilt = Mathf.SmoothDamp(_tilt, tiltGoal, ref _tiltVel, tiltTime, 120f, dt);
 
             // trailer: the heels follow the hands at the body's horizontal length
             Vector3 heels = transform.position;
@@ -138,6 +170,8 @@ namespace EscapeFire.NPC
             float gap = d.magnitude - reachH;
             if (gap > loseGripDistance)
             {
+                HandHaptics.Pulse(_a, 0.9f, 0.3f); // he slipped out of the hands
+                HandHaptics.Pulse(_b, 0.9f, 0.3f);
                 _a = _b = null;
                 if (!_tooFastHint) { _tooFastHint = true; Say($"Tuột tay! Lùi chậm lại và giữ chặt {victimName}."); }
                 return;
@@ -145,24 +179,47 @@ namespace EscapeFire.NPC
             if (d.sqrMagnitude > 1e-4f)
             {
                 Vector3 dir = d.normalized;
-                Vector3 newHeels = heels;
-                if (gap > 0f) newHeels = heels + dir * Mathf.Min(gap, maxDragSpeed * Time.deltaTime);
-                Quaternion newRot = Quaternion.LookRotation(dir, Vector3.up);
+                // the body has weight: it accelerates towards where the hands pull it (a rope: it is pulled, never
+                // pushed), no faster than a drag can go, and slows down smoothly when the rescuer stops
+                Vector3 goal = gap > 0f ? heels + dir * gap : heels;
+                Vector3 newHeels = Vector3.SmoothDamp(heels, goal, ref _heelVel, followTime, maxDragSpeed, dt);
+                newHeels.y = heels.y;
+                // and swings round behind the hands instead of snapping to their direction
+                Quaternion newRot = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir, Vector3.up), 1f - Mathf.Exp(-turnSharpness * dt));
                 // the body is solid: it does not pass through walls or door frames (it snags and the rescuer must
                 // line it up with the doorway)
                 if (BodyFits(newHeels, newRot))
                 {
-                    DragDistance += (newHeels - heels).magnitude;
+                    float step = (newHeels - heels).magnitude;
+                    DragDistance += step;
                     transform.SetPositionAndRotation(newHeels, newRot);
+                    // friction of the body on the floor, felt in both hands
+                    if (step > 1e-4f && Time.time >= _nextRumble)
+                    {
+                        _nextRumble = Time.time + 0.1f;
+                        float a = 0.08f + 0.22f * Mathf.Clamp01(step / dt / maxDragSpeed);
+                        HandHaptics.Pulse(_a, a, 0.08f);
+                        HandHaptics.Pulse(_b, a, 0.08f);
+                    }
                 }
-                else if (BodyFits(heels, newRot)) transform.rotation = newRot;
-                else if (!_snagHint)
+                else
                 {
-                    _snagHint = true;
-                    Say($"{victimName} bị vướng vào tường / khung cửa. Lùi thẳng hướng cửa để thân bạn ấy đi qua khung cửa.");
+                    _heelVel = Vector3.zero; // snagged: the body stops dead
+                    if (BodyFits(heels, newRot)) transform.rotation = newRot;
+                    if (Time.time >= _nextSnagPulse)
+                    {
+                        _nextSnagPulse = Time.time + 0.4f;
+                        HandHaptics.Pulse(_a, 0.6f, 0.12f);
+                        HandHaptics.Pulse(_b, 0.6f, 0.12f);
+                    }
+                    if (!_snagHint)
+                    {
+                        _snagHint = true;
+                        Say($"{victimName} bị vướng vào tường / khung cửa. Lùi thẳng hướng cửa để thân bạn ấy đi qua khung cửa.");
+                    }
                 }
             }
-            SnapToGround();
+            SnapToGround(dt);
 
             float headH = HeadPoint.y - transform.position.y;
             MaxHeadHeight = Mathf.Max(MaxHeadHeight, headH);
@@ -196,7 +253,11 @@ namespace EscapeFire.NPC
             return true;
         }
 
-        private void SnapToGround()
+        /// <summary>
+        /// Keeps the heels on the floor / steps. Up a step: at once (never inside the step); down a step: the body slides
+        /// down smoothly instead of dropping a step height in one frame.
+        /// </summary>
+        private void SnapToGround(float dt)
         {
             Vector3 p = transform.position;
             float best = float.NegativeInfinity;
@@ -205,7 +266,10 @@ namespace EscapeFire.NPC
                 if (hit.collider.GetComponentInParent<XROrigin>() != null) continue;
                 if (hit.point.y > best) best = hit.point.y;
             }
-            if (!float.IsNegativeInfinity(best)) transform.position = new Vector3(p.x, best, p.z);
+            if (float.IsNegativeInfinity(best)) return;
+            float y = best >= p.y ? best : Mathf.SmoothDamp(p.y, best, ref _yVel, 0.07f, 1.5f, dt);
+            if (best >= p.y) _yVel = 0f;
+            transform.position = new Vector3(p.x, y, p.z);
         }
 
         private void CheckSafe()
