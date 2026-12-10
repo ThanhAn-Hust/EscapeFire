@@ -17,10 +17,12 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSoc
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, ValidationError
 
+from . import catalog
 from .aar import DebriefRequest, DebriefResponse, generate_debrief
 from .director import MODES, Director
 from .rooms import PublishRequest, RoomStore
-from .scenario import ScenarioRequest, ScenarioResponse, generate_scenario, normalize, validate_scenario
+from .scenario import (ExtractRequest, ExtractResponse, ScenarioRequest, ScenarioResponse,
+                       extract_form, generate_scenario, normalize, validate_scenario)
 from .llm import LLMClient, OllamaClient, ScriptedLLM
 from .schema import DirectiveResultMessage, TelemetryMessage
 from .tts import PiperSpeaker, Speaker, line_key
@@ -75,6 +77,16 @@ def create_app(llm: LLMClient | None = None, log_dir: Path | None = Path("logs")
         import asyncio
         data = await asyncio.get_running_loop().run_in_executor(None, voice.wav, req.text)
         return Response(content=data, media_type="audio/wav", headers={"X-Line-Key": line_key(req.text)})
+
+    @app.get("/catalog")
+    async def get_catalog() -> dict:
+        """Shared V4/V8 catalog so the teacher form never hardcodes room types, fire sources or rules."""
+        return catalog.catalog()
+
+    @app.post("/rooms/extract", response_model=ExtractResponse)
+    async def rooms_extract(req: ExtractRequest) -> ExtractResponse:
+        """V8: extract structured form fields from a spoken/typed description (slot-filling)."""
+        return await extract_form(scenario_llm, req.text, timeout_s=scenario_timeout_s)
 
     @app.post("/scenario/generate", response_model=ScenarioResponse)
     async def scenario_generate(req: ScenarioRequest) -> ScenarioResponse:

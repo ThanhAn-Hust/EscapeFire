@@ -129,6 +129,21 @@ namespace EscapeFire.Generation
             if (!V4Catalog.TryNumber(levelToken, out float level) || (level != 1f && level != 2f && level != 3f)) errors.Add("bad_level");
             string title = Str(spec["title"]).Trim();
             if (title.Length == 0 || title.Length > TitleMax) errors.Add("bad_title");
+            var btToken = spec["building_type"];
+            if (btToken != null && btToken.Type != JTokenType.Null)
+            {
+                string bt = Str(btToken).ToLowerInvariant();
+                if (!(cfg["building_types"] is JObject bts) || bts[bt] == null)
+                    errors.Add($"unknown_building_type:{(bt.Length > 0 ? bt : "<missing>")}");
+            }
+            var flToken = spec["floor"];
+            if (flToken != null && flToken.Type != JTokenType.Null)
+            {
+                float flMin = cfg["floor_range"] != null ? (float)cfg["floor_range"]["min"] : 1f;
+                float flMax = cfg["floor_range"] != null ? (float)cfg["floor_range"]["max"] : 30f;
+                if (!V4Catalog.TryNumber(flToken, out float fl) || fl != (float)Math.Floor(fl) || fl < flMin || fl > flMax)
+                    errors.Add("bad_floor");
+            }
             return errors;
         }
 
