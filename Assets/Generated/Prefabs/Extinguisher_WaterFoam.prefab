@@ -493,8 +493,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Size: {x: 0.30135542, y: 0.41313678, z: 0.1644936}
+  m_Center: {x: 0, y: 0.20656839, z: 0}
 --- !u!114 &6045066886757345258
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -510,6 +510,7 @@ MonoBehaviour:
   circuitBreaker: {fileID: 0}
   autoPullPinOnFirstTrigger: 0
   mountedOnWall: 1
+  massKg: 6
   sprayHapticAmplitude: 0.25
   shockHapticAmplitude: 1
   shockHapticDuration: 0.6
