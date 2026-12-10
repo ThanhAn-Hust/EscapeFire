@@ -53,6 +53,19 @@
     {"name": "unknown_goal", "ok": false, "error": "unknown_rule:R99_FLY",
      "spec": {"title": "Văn phòng", "room_type": "office", "width_m": 8, "depth_m": 6, "exits": [{"wall": "south", "position": 0.5}],
               "furniture": [], "fire": {"source": "printer", "class": "E"}, "extinguishers": [{"type": "CO2", "count": 1}],
-              "learning_goals": ["R99_FLY"], "level": 1}}
+              "learning_goals": ["R99_FLY"], "level": 1}},
+    {"name": "mini_apartment_floor_ok", "ok": true, "error": "",
+     "spec": {"title": "Chung cư mini tầng 5", "building_type": "mini_apartment", "floor": 5, "room_type": "office", "width_m": 8, "depth_m": 6,
+              "exits": [{"wall": "south", "position": 0.5}], "furniture": [{"category": "desk", "count": 2}, {"category": "printer", "count": 1}],
+              "fire": {"source": "printer", "class": "E"}, "extinguishers": [{"type": "CO2", "count": 1}],
+              "npcs": [{"role": "weak"}], "learning_goals": ["R02_POWER_OFF_FIRST"], "level": 1}},
+    {"name": "unknown_building_type", "ok": false, "error": "unknown_building_type:bunker",
+     "spec": {"title": "Hầm", "building_type": "bunker", "room_type": "office", "width_m": 8, "depth_m": 6,
+              "exits": [{"wall": "south", "position": 0.5}], "furniture": [], "fire": {"source": "printer", "class": "E"},
+              "extinguishers": [{"type": "CO2", "count": 1}], "learning_goals": ["R02_POWER_OFF_FIRST"], "level": 1}},
+    {"name": "bad_floor", "ok": false, "error": "bad_floor",
+     "spec": {"title": "Tầng 99", "building_type": "high_rise_apartment", "floor": 99, "room_type": "office", "width_m": 8, "depth_m": 6,
+              "exits": [{"wall": "south", "position": 0.5}], "furniture": [], "fire": {"source": "printer", "class": "E"},
+              "extinguishers": [{"type": "CO2", "count": 1}], "learning_goals": ["R02_POWER_OFF_FIRST"], "level": 1}}
   ]
 }
