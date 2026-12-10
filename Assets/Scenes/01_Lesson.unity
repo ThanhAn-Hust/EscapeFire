@@ -15029,6 +15029,7 @@ MonoBehaviour:
   circuitBreaker: {fileID: 0}
   autoPullPinOnFirstTrigger: 0
   mountedOnWall: 1
+  massKg: 6
   sprayHapticAmplitude: 0.25
   shockHapticAmplitude: 1
   shockHapticDuration: 0.6
@@ -15078,8 +15079,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.3013553, y: 0.5331367, z: 0.1644928}
-  m_Center: {x: 0, y: 0.26656836, z: 0}
+  m_Size: {x: 0.30135536, y: 0.41313678, z: 0.1644926}
+  m_Center: {x: 0, y: 0.20656839, z: 0}
 --- !u!1 &998782323
 GameObject:
   m_ObjectHideFlags: 0

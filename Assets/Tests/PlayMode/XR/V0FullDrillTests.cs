@@ -305,7 +305,9 @@ namespace EscapeFire.Tests.PlayMode.XR
 
             // ---- 8. through the door into the floor-3 corridor (Hoa follows out of the lab), walk up to stairwell A
             // just outside the lab: Minh is at the lift, so Hoa is set down here and the learner runs to stop him
-            yield return WalkTo(0.6f, new Vector3(0.3f, 0f, doorPt.z + 0.4f), new Vector3(0.3f, 0f, -8.3f));
+            // the corridor is smoky too: the free hand keeps trailing the wall (before the extinguisher prefabs lost
+            // their invisible 1 m box, that box counted as "wall" in the lab and hid that this walk had no hand on it)
+            yield return WalkTo_LeftHandOnWall(0.6f, new Vector3(0.3f, 0f, doorPt.z + 0.4f), new Vector3(0.3f, 0f, -8.3f));
             yield return SetEyeHeight(1.6f);
             yield return Xr.Wait(0.5f);
             Look(new Vector3(0f, 1f, -5f));

@@ -29,7 +29,11 @@ namespace EscapeFire.Tests.PlayMode.XR
 
             // Find a solid static wall collider in the Lab room.
             var wall = Object.FindObjectsByType<BoxCollider>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
-                .FirstOrDefault(c => !c.isTrigger && c.attachedRigidbody == null && c.bounds.size.y > 2.0f && c.bounds.size.x > 3.0f);
+                // a thin wall running along x (the test pushes along z); FindObjectsByType has no fixed order, and a
+                // thick block picked by chance put the hand 4.8 m "inside" it in a full-suite run, so pick deterministically
+                .Where(c => !c.isTrigger && c.attachedRigidbody == null && c.bounds.size.y > 2.0f && c.bounds.size.x > 3.0f && c.bounds.size.z < 0.4f)
+                .OrderBy(c => new Vector2(c.bounds.center.x, c.bounds.center.z).sqrMagnitude).ThenBy(c => c.name)
+                .FirstOrDefault();
             Assert.IsNotNull(wall, "Expected a solid Lab wall collider");
 
             // Stand 0.55 m in front of the wall face, facing into the wall.

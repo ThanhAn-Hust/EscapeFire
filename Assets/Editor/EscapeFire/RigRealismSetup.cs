@@ -217,6 +217,7 @@ namespace EscapeFire.EditorTools
                 Transform t = ext.transform;
                 Bounds b = ModelBounds(t);
 
+                FitBodyCollider(ext, b, log);
                 var handle = Child(t, "CarryHandle");
                 handle.position = new Vector3(b.center.x, b.max.y - 0.07f, b.center.z);
                 handle.rotation = t.rotation;
@@ -298,6 +299,63 @@ namespace EscapeFire.EditorTools
                 so.ApplyModifiedPropertiesWithoutUndo();
                 log.Add("extinguisher '" + ext.name + "' (" + ext.Type + "): carry handle, wall bracket, pin, " + (co2 ? "CO2 horn" : "hose nozzle"));
             }
+        }
+
+        /// <summary>
+        /// The bottle's own solid collider: the scene builder gave each extinguisher a default 1 x 1 x 1 m box on its
+        /// root, an invisible block around it (the physics hands stop half a metre away, a dropped bottle rests on
+        /// air). Fit it to the bottle body below the carry handle (the handle has its own collider).
+        /// </summary>
+        private static void FitBodyCollider(FireExtinguisher ext, Bounds worldModel, List<string> log)
+        {
+            var box = ext.GetComponent<BoxCollider>();
+            if (box == null) return;
+            Transform t = ext.transform;
+            Vector3 min = worldModel.min, max = worldModel.max;
+            max.y -= 0.12f; // stop below the carry handle
+            // world AABB corners into the root's local space (the bottle stands upright, roots only turn about y)
+            Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
+            for (int i = 0; i < 8; i++)
+            {
+                var c = new Vector3((i & 1) == 0 ? min.x : max.x, (i & 2) == 0 ? min.y : max.y, (i & 4) == 0 ? min.z : max.z);
+                Vector3 l = t.InverseTransformPoint(c);
+                lo = Vector3.Min(lo, l); hi = Vector3.Max(hi, l);
+            }
+            Vector3 size = hi - lo;
+            if (size.x > 0.6f / Mathf.Max(1e-4f, t.lossyScale.x) || size.y <= 0f) return; // not a bottle-sized model
+            Vector3 oldSize = Vector3.Scale(box.size, t.lossyScale);
+            box.center = (lo + hi) * 0.5f;
+            box.size = size;
+            EditorUtility.SetDirty(box);
+            Vector3 newSize = Vector3.Scale(box.size, t.lossyScale);
+            log.Add($"'{ext.name}': body collider {oldSize.x:F2}x{oldSize.y:F2}x{oldSize.z:F2} m -> {newSize.x:F2}x{newSize.y:F2}x{newSize.z:F2} m");
+        }
+
+        /// <summary>
+        /// Batchmode: refit the extinguisher body colliders in the lab and lesson scenes and in the generated prefabs,
+        /// without rebuilding anything else (-executeMethod EscapeFire.EditorTools.RigRealismSetup.FixExtinguisherColliders).
+        /// </summary>
+        public static void FixExtinguisherColliders()
+        {
+            var log = new List<string>();
+            foreach (var path in new[] { LAB, "Assets/Scenes/01_Lesson.unity" })
+            {
+                var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                foreach (var ext in Object.FindObjectsByType<FireExtinguisher>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    FitBodyCollider(ext, ModelBounds(ext.transform), log);
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+            foreach (var path in new[] { "Assets/Generated/Prefabs/Extinguisher_CO2.prefab", "Assets/Generated/Prefabs/Extinguisher_WaterFoam.prefab" })
+            {
+                var root = PrefabUtility.LoadPrefabContents(path);
+                if (root == null) continue;
+                var ext = root.GetComponent<FireExtinguisher>();
+                if (ext != null) FitBodyCollider(ext, ModelBounds(root.transform), log);
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+            Debug.Log("[EscapeFire] extinguisher colliders: " + string.Join("; ", log));
         }
 
         private static Bounds ModelBounds(Transform root)
