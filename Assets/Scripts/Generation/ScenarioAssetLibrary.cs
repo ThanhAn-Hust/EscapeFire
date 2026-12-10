@@ -24,6 +24,13 @@ namespace EscapeFire.Generation
             public GameObject[] shelfFill = new GameObject[0];
         }
 
+        [Header("Set dressing of a generated room (RoomFiller)")]
+        public GameObject[] fillerDesk = new GameObject[0];
+        public GameObject[] fillerWall = new GameObject[0];
+        public GameObject[] fillerCorner = new GameObject[0];
+        public GameObject[] fillerEdge = new GameObject[0];
+        public GameObject[] fillerRug = new GameObject[0];
+
         public List<Entry> categories = new List<Entry>();
         public GameObject co2Extinguisher;
         public GameObject waterExtinguisher;
