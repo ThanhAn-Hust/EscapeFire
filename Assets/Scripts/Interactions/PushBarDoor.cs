@@ -67,7 +67,7 @@ namespace EscapeFire.Interactions
                 var origin = FindFirstObjectByType<XROrigin>();
                 if (origin != null && origin.Camera != null) _head = origin.Camera.transform;
             }
-            bool pushed = BarPushed();
+            bool pushed = BarPushed() || BodyPushed();
             if (Locked)
             {
                 if (pushed && Time.time - _lockedHintAt > 4f && _lockedMessage.Length > 0)
@@ -117,6 +117,18 @@ namespace EscapeFire.Interactions
                 if (overBar && depth >= barTravel && depth <= 0.35f) return true;
             }
             return false;
+        }
+
+        private bool BodyPushed()
+        {
+            if (_head == null || bar == null) return false;
+            Bounds b = bar.bounds;
+            Vector3 face = b.center - pushDirection * Vector3.Dot(b.extents, new Vector3(Mathf.Abs(pushDirection.x), Mathf.Abs(pushDirection.y), Mathf.Abs(pushDirection.z)));
+            float depth = Vector3.Dot(_head.position - face, pushDirection);
+            if (depth < -0.35f || depth > 0.30f) return false;
+            Vector3 lateral = _head.position - face - pushDirection * depth;
+            Vector3 horiz = Vector3.ProjectOnPlane(lateral, Vector3.up);
+            return horiz.magnitude <= Mathf.Max(b.extents.x, b.extents.z) + 0.25f;
         }
 
         private bool InDoorway(Vector3 p)

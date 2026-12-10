@@ -24,6 +24,7 @@ namespace EscapeFire.Player
                 var origin = GetComponent<XROrigin>();
                 if (origin != null && origin.Camera != null) head = origin.Camera.transform;
             }
+            if (GetComponent<HandCrawlLocomotion>() == null) gameObject.AddComponent<HandCrawlLocomotion>();
         }
 
         private void Update()
