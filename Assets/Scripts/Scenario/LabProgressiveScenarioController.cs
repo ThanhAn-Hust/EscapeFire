@@ -4,6 +4,7 @@ using EscapeFire.Hazards;
 using EscapeFire.Interactions;
 using EscapeFire.Player;
 using EscapeFire.Analytics;
+using EscapeFire.Core;
 
 namespace EscapeFire.Scenario
 {
@@ -13,7 +14,7 @@ namespace EscapeFire.Scenario
         Phase1_PowerFlickerWarning,   // Electrical spark warning (Red light flickering)
         Phase2_ServerExplosionFire,   // Fire erupts, Fire Alarm sounds, Smoke lowers
         Phase3_SmokeEvacuation,       // Fire extinguished or smoke dense, player evacuates to hallway
-        Phase4_CompletedWin,          // Reached Emergency Staircase in Hallway -> WIN!
+        Phase4_CompletedWin,          // Walked down the stairs to the assembly point -> WIN!
         Phase5_GameOverFail           // Suffocated or electrocuted -> FAIL
     }
 
@@ -31,15 +32,16 @@ namespace EscapeFire.Scenario
 
         [Header("Scene Object References (Auto-discovered if null)")]
         [SerializeField] private FireHazard serverFire;
-        [SerializeField] private CircuitBreakerSwitch circuitBreaker;
         [SerializeField] private GameObject redEmergencyLight;
         [SerializeField] private AudioSource alarmAudioSource;
-        [SerializeField] private OxygenSystem oxygenSystem;
-        [SerializeField] private HealthSystem healthSystem;
 
         public ScenarioPhase CurrentPhase { get; private set; } = ScenarioPhase.Phase0_PeacefulPractice;
+        public FireHazard ServerFire => serverFire;
         public event Action<ScenarioPhase> OnPhaseChanged;
         public event Action<string> OnAIMentorMessage;
+
+        /// <summary>Human-readable reason of the failure (empty unless Phase5_GameOverFail).</summary>
+        public string FailCause { get; private set; } = string.Empty;
 
         private float _timer = 0f;
         private bool _hasPowerBeenCut = false;
@@ -49,43 +51,47 @@ namespace EscapeFire.Scenario
         {
             if (Instance == null) Instance = this;
             else { Destroy(gameObject); return; }
+            if (GetComponent<GuidedCoach>() == null) gameObject.AddComponent<GuidedCoach>(); // step-by-step help (Guided only)
+            if (GetComponent<CourseLevelRunner>() == null) gameObject.AddComponent<CourseLevelRunner>(); // course level situations
+
+            // Resolved in Awake (not Start) so SmokeDensityController / FM200System can read ServerFire in their Start.
+            // Include inactive objects: the fire is hidden until phase 2.
+            if (serverFire == null) serverFire = FindFirstObjectByType<FireHazard>(FindObjectsInactive.Include);
+        }
+
+        private void OnEnable()
+        {
+            EventBus<PowerStateChangedEvent>.Subscribe(HandlePowerStateChanged);
+            EventBus<FireExtinguishedEvent>.Subscribe(HandleFireExtinguished);
+            EventBus<OxygenDepletedEvent>.Subscribe(HandlePlayerSuffocated);
+            EventBus<PlayerDiedEvent>.Subscribe(HandlePlayerDied);
+            EventBus<ShockHazardEvent>.Subscribe(HandleShockHazard);
+        }
+
+        private void OnDisable()
+        {
+            EventBus<PowerStateChangedEvent>.Unsubscribe(HandlePowerStateChanged);
+            EventBus<FireExtinguishedEvent>.Unsubscribe(HandleFireExtinguished);
+            EventBus<OxygenDepletedEvent>.Unsubscribe(HandlePlayerSuffocated);
+            EventBus<PlayerDiedEvent>.Unsubscribe(HandlePlayerDied);
+            EventBus<ShockHazardEvent>.Unsubscribe(HandleShockHazard);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
         }
 
         private void Start()
         {
-            // Auto-discover references if not manually set in Inspector
-            if (serverFire == null) serverFire = FindObjectOfType<FireHazard>();
-            if (circuitBreaker == null) circuitBreaker = FindObjectOfType<CircuitBreakerSwitch>();
-            if (oxygenSystem == null) oxygenSystem = FindObjectOfType<OxygenSystem>();
-            if (healthSystem == null) healthSystem = FindObjectOfType<HealthSystem>();
-
-            // Auto-wire event listeners
-            if (circuitBreaker != null)
-            {
-                circuitBreaker.OnPowerStateChanged += HandlePowerStateChanged;
-                Debug.Log("[ProgressiveScenario] Connected listener to CircuitBreakerSwitch (Aptomat)");
-            }
-            if (serverFire != null)
-            {
-                serverFire.OnFireExtinguished += HandleFireExtinguished;
-                Debug.Log("[ProgressiveScenario] Connected listener to FireHazard");
-            }
-            if (oxygenSystem != null)
-            {
-                oxygenSystem.OnOxygenDepleted += HandlePlayerSuffocated;
-            }
-            if (healthSystem != null)
-            {
-                healthSystem.OnPlayerDied += HandlePlayerDied;
-            }
-
             SetPhase(ScenarioPhase.Phase0_PeacefulPractice);
         }
 
+        private bool IsFinished => CurrentPhase == ScenarioPhase.Phase4_CompletedWin || CurrentPhase == ScenarioPhase.Phase5_GameOverFail;
+
         private void Update()
         {
-            if (CurrentPhase == ScenarioPhase.Phase4_CompletedWin || CurrentPhase == ScenarioPhase.Phase5_GameOverFail)
-                return;
+            if (IsFinished) return;
 
             _timer += Time.deltaTime;
 
@@ -102,6 +108,9 @@ namespace EscapeFire.Scenario
 
         public void SetPhase(ScenarioPhase newPhase)
         {
+            // Terminal phases are final: suffocating after reaching the hallway must not turn a win into a fail.
+            if (IsFinished) return;
+
             CurrentPhase = newPhase;
             Debug.Log($"[ProgressiveScenarioManager] Phase changed to: {newPhase}");
 
@@ -110,14 +119,15 @@ namespace EscapeFire.Scenario
                 case ScenarioPhase.Phase0_PeacefulPractice:
                     if (serverFire != null) serverFire.gameObject.SetActive(false);
                     if (redEmergencyLight != null) redEmergencyLight.SetActive(false);
-                    OnAIMentorMessage?.Invoke("Chào mừng sinh viên đến buổi thực hành Lab. Hãy làm quen với các thiết bị trên bàn.");
+                    SetAIMentorGuidance("Chào mừng sinh viên đến buổi thực hành Lab. Hãy làm quen với các thiết bị trên bàn.");
                     break;
 
                 case ScenarioPhase.Phase1_PowerFlickerWarning:
                     if (redEmergencyLight != null) redEmergencyLight.SetActive(true);
-                    OnAIMentorMessage?.Invoke("CẢNH BÁO: Tụ điện Tủ Server có dấu hiệu bốc khói! Hãy kiểm tra và ngắt Cầu dao Aptomat ngay!");
-                    if (ScoringManager.Instance != null)
-                        ScoringManager.Instance.AddScore(10, "Phát hiện dấu hiệu chập điện sớm");
+                    // No free points here: the learner has not done anything yet (ground-truth review V1.3).
+                    SetAIMentorGuidance(GameSession.Mode == TrainingMode.Guided
+                        ? "CẢNH BÁO: Tủ server có tia lửa và mùi khét — dấu hiệu chập điện. Bạn sẽ làm gì trước tiên?"
+                        : "Tủ server có tia lửa và mùi khét.");
                     break;
 
                 case ScenarioPhase.Phase2_ServerExplosionFire:
@@ -130,34 +140,46 @@ namespace EscapeFire.Scenario
                     {
                         alarmAudioSource.Play();
                     }
-                    OnAIMentorMessage?.Invoke("CHÁY RỒI! Bấm chuông báo cháy, ngắt Aptomat, lấy bình CO2 xịt dập lửa và khom người né khói độc!");
+                    // Exam mode gives no procedure hints (plan Phần B.0-8): the learner must know what to do.
+                    SetAIMentorGuidance(GameSession.Mode == TrainingMode.Guided
+                        ? "CHÁY RỒI! Bình tĩnh, làm từng việc một — Mentor sẽ nhắc từng bước."
+                        : "Có cháy ở tủ server!");
                     break;
 
                 case ScenarioPhase.Phase3_SmokeEvacuation:
-                    OnAIMentorMessage?.Invoke("Lửa đã được khống chế! Khom người di chuyển ra Cửa chính và chạy ra Lối thoát hiểm khẩn cấp!");
+                    SetAIMentorGuidance("Lửa đã được khống chế! Khom người ra Cửa chính, đi THANG BỘ (không dùng thang máy) xuống điểm tập kết!");
                     break;
 
                 case ScenarioPhase.Phase4_CompletedWin:
                     if (ScoringManager.Instance != null)
                     {
-                        ScoringManager.Instance.AddScore(30, "Thoát hiểm an toàn ra hành lang PCCC");
+                        ScoringManager.Instance.AddScore(30, "Thoát nạn bằng thang bộ, tới điểm tập kết an toàn");
                         string jsonReport = ScoringManager.Instance.ExportJSONReport();
                         Debug.Log($"[WIN] Telemetry Report:\n{jsonReport}");
                     }
-                    OnAIMentorMessage?.Invoke("XUẤT SẮC! Bạn đã hoàn thành xuất sắc diễn tập PCCC và thoát hiểm an toàn!");
+                    SetAIMentorGuidance("XUẤT SẮC! Bạn đã hoàn thành xuất sắc diễn tập PCCC và thoát hiểm an toàn!");
                     break;
 
                 case ScenarioPhase.Phase5_GameOverFail:
-                    OnAIMentorMessage?.Invoke("THẤT BẠI: Bạn đã vi phạm quy tắc an toàn hoặc hít quá nhiều khói độc. Hãy thử lại!");
+                    SetAIMentorGuidance("THẤT BẠI: Bạn đã vi phạm quy tắc an toàn hoặc hít quá nhiều khói độc. Hãy thử lại!");
                     break;
             }
 
             OnPhaseChanged?.Invoke(CurrentPhase);
+            EventBus<PhaseChangedEvent>.Publish(new PhaseChangedEvent(CurrentPhase));
         }
 
-        private void HandlePowerStateChanged(bool isPowerOn)
+        /// <summary>Single entry point for AI Mentor guidance (scenario phases, MicroAIGovernor, voice triggers).</summary>
+        public void SetAIMentorGuidance(string message)
         {
-            if (!isPowerOn && !_hasPowerBeenCut)
+            if (string.IsNullOrEmpty(message)) return;
+            OnAIMentorMessage?.Invoke(message);
+            EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent(message));
+        }
+
+        private void HandlePowerStateChanged(PowerStateChangedEvent e)
+        {
+            if (!e.IsPowerOn && !_hasPowerBeenCut)
             {
                 _hasPowerBeenCut = true;
                 Debug.Log("[ProgressiveScenario] Aptomat Power Cut Off Detected!");
@@ -168,8 +190,11 @@ namespace EscapeFire.Scenario
             }
         }
 
-        private void HandleFireExtinguished()
+        private void HandleFireExtinguished(FireExtinguishedEvent e)
         {
+            // Only the main server fire drives the scenario; secondary fires (M2) are ignored here.
+            if (serverFire != null && e.FireInstanceId != serverFire.GetInstanceID()) return;
+
             if (!_hasFireBeenExtinguished)
             {
                 _hasFireBeenExtinguished = true;
@@ -183,19 +208,32 @@ namespace EscapeFire.Scenario
 
         public void TriggerHallwayEvacuationWin()
         {
-            if (CurrentPhase != ScenarioPhase.Phase4_CompletedWin && CurrentPhase != ScenarioPhase.Phase5_GameOverFail)
+            SetPhase(ScenarioPhase.Phase4_CompletedWin);
+        }
+
+        private void HandlePlayerSuffocated(OxygenDepletedEvent _)
+        {
+            Fail("Ngạt khói: hết dưỡng khí do đứng thẳng trong vùng khói độc.");
+        }
+
+        private void HandlePlayerDied(PlayerDiedEvent e)
+        {
+            Fail(string.IsNullOrEmpty(e.Cause) ? "Tử vong do tác nhân nguy hiểm." : e.Cause);
+        }
+
+        private void HandleShockHazard(ShockHazardEvent e)
+        {
+            if (ScoringManager.Instance != null)
             {
-                SetPhase(ScenarioPhase.Phase4_CompletedWin);
+                ScoringManager.Instance.DeductScore(40, "Xịt chất dẫn điện vào thiết bị đang mang điện");
             }
+            Fail("Điện giật: dùng bình nước/bọt khi Aptomat chưa ngắt.");
         }
 
-        private void HandlePlayerSuffocated()
+        public void Fail(string cause)
         {
-            SetPhase(ScenarioPhase.Phase5_GameOverFail);
-        }
-
-        private void HandlePlayerDied(string cause)
-        {
+            if (IsFinished) return;
+            FailCause = cause ?? string.Empty;
             SetPhase(ScenarioPhase.Phase5_GameOverFail);
         }
     }
