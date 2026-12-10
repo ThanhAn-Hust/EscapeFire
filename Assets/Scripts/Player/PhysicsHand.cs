@@ -27,7 +27,11 @@ namespace EscapeFire.Player
 
             private void OnCollisionEnter(Collision collision)
             {
-                if (Owner != null) Owner.HandleCollision(collision);
+                if (Owner != null)
+                {
+                    Owner.HandleCollision(collision);
+                    Owner.TriggerWallTouchHaptic();
+                }
             }
         }
 
@@ -47,6 +51,7 @@ namespace EscapeFire.Player
         private Vector3 _rawTarget;
         private Vector3 _filteredTarget;
         private Quaternion _targetRot;
+        private float _nextWallHaptic = -100f;
 
         private NearFarInteractor _interactor;
         private XRGrabInteractable _heldGrab;
@@ -191,6 +196,13 @@ namespace EscapeFire.Player
             }
         }
 
+        private void TriggerWallTouchHaptic()
+        {
+            if (Time.time < _nextWallHaptic) return;
+            _nextWallHaptic = Time.time + 0.15f;
+            HandHaptics.Trigger(_interactor, HapticEvent.WallTouch);
+        }
+
         private void HandleCollision(Collision col)
         {
             if (col == null || col.collider == null || _rb == null) return;
@@ -212,6 +224,7 @@ namespace EscapeFire.Player
 
         private void OnSelectEntered(SelectEnterEventArgs args)
         {
+            HandHaptics.Trigger(_interactor, HapticEvent.Grab);
             if (!(args.interactableObject is XRBaseInteractable interactable) || _collider == null) return;
 
             _ignoredGrabColliders.Clear();

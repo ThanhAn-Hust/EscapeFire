@@ -123,11 +123,11 @@ namespace EscapeFire.Interactions
             bool wasSpraying = _extinguisher.IsSpraying;
             bool spraying = _extinguisher.TrySpray(powerLive);
             if (!spraying && !wasSpraying && _extinguisher.Type == ExtinguisherType.WaterFoam && powerLive)
-                _holder.SendHapticImpulse(shockHapticAmplitude, shockHapticDuration);
+                HandHaptics.Trigger(_holder, HapticEvent.ElectricShock);
             if (spraying && Time.time >= _nextHaptic)
             {
                 _nextHaptic = Time.time + 0.1f;
-                _holder.SendHapticImpulse(sprayHapticAmplitude * squeeze, 0.1f);
+                HandHaptics.Trigger(_holder, HapticEvent.Spray, squeeze);
             }
         }
     }
