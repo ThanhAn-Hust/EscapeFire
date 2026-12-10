@@ -27,6 +27,7 @@ namespace EscapeFire.Interactions
         private Quaternion _leafRest;
         private float _angle;
         private float _lastActivity = -100f;
+        private float _physicalPushUntil = -100f;
         private Transform _head;
 
         /// <summary>Things that hold a door open while they are in the doorway (e.g. a victim being dragged through).</summary>
@@ -91,8 +92,16 @@ namespace EscapeFire.Interactions
             if (blocker != null) blocker.enabled = _angle < 30f;
         }
 
+        public void ApplyPhysicalPush(Vector3 handPos, Vector3 targetPos)
+        {
+            if (bar == null) return;
+            if (bar.bounds.SqrDistance(handPos) <= 0.25f * 0.25f && Vector3.Dot(targetPos - handPos, pushDirection) >= barTravel)
+                _physicalPushUntil = Time.time + 0.15f;
+        }
+
         private bool BarPushed()
         {
+            if (Time.time <= _physicalPushUntil) return true;
             if (bar == null) return false;
             Bounds b = bar.bounds;
             Vector3 face = b.center - pushDirection * Vector3.Dot(b.extents, new Vector3(Mathf.Abs(pushDirection.x), Mathf.Abs(pushDirection.y), Mathf.Abs(pushDirection.z)));
