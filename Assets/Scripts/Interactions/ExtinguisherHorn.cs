@@ -90,7 +90,8 @@ namespace EscapeFire.Interactions
             else
             {
                 _hasSmoothed = false;
-                float droop = SecondHand.IsHeld(bottle) ? HeavyObjectMath.OneHandDroopDegrees(6f, false) : 0f;
+                var binding = bottle != null ? bottle.GetComponent<ExtinguisherXRBinding>() : null;
+                float droop = SecondHand.IsHeld(bottle) ? HeavyObjectMath.OneHandDroopDegrees(binding != null ? binding.MassKg : 6f, false) : 0f;
                 Vector3 recoil = extinguisher != null && extinguisher.IsSpraying
                     ? HeavyObjectMath.SprayRecoilOffset(extinguisher.Flow, Time.time)
                     : Vector3.zero;

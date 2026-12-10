@@ -58,8 +58,40 @@ namespace EscapeFire.Tests.PlayMode.XR
             }
         }
 
+        /// <summary>
+        /// How deep the fingertips are inside the solid colliders of what the hand holds (5 mm probe sphere,
+        /// Physics.ComputePenetration), logged, not asserted: with the current grab attach points and the bottle's
+        /// convex collider (which wraps valve and carry handle together) the open fingers reach 2-5 cm into the bottle.
+        /// Fixing that needs per-object attach poses and grip-shaped colliders (follow-up). Colliders over 0.8 m are
+        /// grab zones / volumes, not surfaces, and are skipped.
+        /// </summary>
+        private static float FingertipDepth(ControllerHand hand, GameObject target, string what)
+        {
+            var probeGo = new GameObject("FingertipProbe");
+            var probe = probeGo.AddComponent<SphereCollider>();
+            const float r = 0.005f;
+            probe.radius = r;
+            float worst = 0f;
+            int n = 0;
+            try
+            {
+                foreach (var c in target.GetComponentsInChildren<Collider>(true))
+                {
+                    if (!c.enabled || c.isTrigger || c.bounds.size.x >= 0.8f || c.bounds.size.y >= 0.8f || c.bounds.size.z >= 0.8f) continue;
+                    n++;
+                    foreach (var tip in hand.GetFingertipWorldPositions())
+                        if (Physics.ComputePenetration(probe, tip, Quaternion.identity, c, c.transform.position, c.transform.rotation, out _, out float d))
+                            worst = Mathf.Max(worst, d - r);
+                }
+            }
+            finally { Object.Destroy(probeGo); }
+            Debug.Log(n == 0 ? $"[V8 fix] {what}: no solid surface collider to measure fingertips against"
+                             : $"[V8 fix] fingertips into the {what}: deepest {worst * 100f:F2} cm");
+            return worst;
+        }
+
         [UnityTest]
-        public IEnumerator Fingers_WrapAroundObjects_WithoutPenetrating_AndCaptureShots()
+        public IEnumerator Fingers_CurlAroundHeldObjects_AndLogFingertipDepth()
         {
             // 1) Extinguisher carry handle in Lab
             yield return LoadLab();
@@ -75,6 +107,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return Xr.Wait(0.15f);
             Shot("v8_m2_hand_extinguisher");
             Assert.Greater(rightHand.GetFingerCurlDegrees(2), 10f, "Middle finger should curl when gripping extinguisher");
+            FingertipDepth(rightHand, ext.gameObject, "extinguisher");
             yield return Release(Hand.Right);
 
             // 2) Door lever handle in Lab
@@ -89,6 +122,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return Xr.Wait(0.15f);
             Shot("v8_m2_hand_door_handle");
             Assert.Greater(rightHand.GetFingerCurlDegrees(2), 10f, "Middle finger should curl on door handle");
+            FingertipDepth(rightHand, handlePivot.gameObject, "door handle");
             yield return Release(Hand.Right);
 
             // 3) Stairwell handrail in Building
@@ -103,6 +137,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return Xr.Wait(0.15f);
             Shot("v8_m2_hand_handrail");
             Assert.Greater(rightHand.GetFingerCurlDegrees(2), 10f, "Middle finger should curl on handrail");
+            FingertipDepth(rightHand, rail.gameObject, "handrail");
             yield return Release(Hand.Right);
         }
     }

@@ -119,9 +119,13 @@ namespace EscapeFire.Interactions
             return false;
         }
 
+        /// <summary>
+        /// Shoulder / body against an already open leaf keeps it open (hands busy, e.g. dragging someone through).
+        /// It never opens a closed door: that still takes a hand on the bar.
+        /// </summary>
         private bool BodyPushed()
         {
-            if (_head == null || bar == null) return false;
+            if (_head == null || bar == null || _angle <= 5f) return false;
             Bounds b = bar.bounds;
             Vector3 face = b.center - pushDirection * Vector3.Dot(b.extents, new Vector3(Mathf.Abs(pushDirection.x), Mathf.Abs(pushDirection.y), Mathf.Abs(pushDirection.z)));
             float depth = Vector3.Dot(_head.position - face, pushDirection);

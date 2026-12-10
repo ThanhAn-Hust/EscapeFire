@@ -67,14 +67,27 @@ namespace EscapeFire.Player
             }
         }
 
-        private bool StepHand(ControllerHand hand, float floorY, float headHeight, ref bool pulling, ref Vector3 prevLocal, ref Vector3 totalMove)
+        /// <summary>
+        /// A hand gripping something low is not pulling on the floor: an object held by XRI, an unconscious victim held
+        /// under the arms (Rautek), a weak victim supported by the arm.
+        /// </summary>
+        private static bool HandBusy(ControllerHand hand)
+        {
+            var interactor = hand.GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor>();
+            if (interactor != null && interactor.hasSelection) return true;
+            foreach (var v in EscapeFire.NPC.VictimBody.All) if (v.IsDragged) return true;
+            foreach (var g in FindObjectsByType<EscapeFire.NPC.EscortGrip>(FindObjectsSortMode.None)) if (g.IsSupported) return true;
+            return false;
+        }
+
+                private bool StepHand(ControllerHand hand, float floorY, float headHeight, ref bool pulling, ref Vector3 prevLocal, ref Vector3 totalMove)
         {
             if (hand == null) { pulling = false; return false; }
-            Vector3 worldPos = hand.PhysicsHand != null && hand.PhysicsHand.Body != null
-                ? hand.PhysicsHand.Body.position
-                : hand.transform.position;
+            // The tracked controller, not the physics hand: the physics hand is a world-space body that lags behind
+            // the rig, so after each crawl step it would seem to move backwards and push the rig on by itself.
+            Vector3 worldPos = hand.transform.position;
             float handHeight = worldPos.y - floorY;
-            bool can = HandCrawlMath.CanCrawl(headHeight, GameSession.CalibratedHeight, handHeight, hand.Grip >= 0.5f);
+            bool can = !HandBusy(hand) && HandCrawlMath.CanCrawl(headHeight, GameSession.CalibratedHeight, handHeight, hand.Grip >= 0.5f);
             Vector3 localPos = transform.InverseTransformPoint(worldPos);
 
             if (!can)
