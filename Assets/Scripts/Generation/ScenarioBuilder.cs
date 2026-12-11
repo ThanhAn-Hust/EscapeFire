@@ -72,15 +72,18 @@ namespace EscapeFire.Generation
             Root = new GameObject("[GENERATED_ROOM]").transform;
             Shell();
             FireHazard fire = null;
+            var furniture = new List<GameObject>();
             foreach (var item in Layout.Items)
             {
                 var placed = Furniture(item);
+                furniture.Add(placed);
                 if (item.IsFire) fire = Fire(item, placed);
             }
             foreach (var x in Layout.Extinguishers) Extinguisher(x);
             var exits = new List<Bounds>();
             foreach (var e in Layout.Exits) exits.Add(ExitBounds(e));
             foreach (var n in Layout.Npcs) Npc(n, exits[0]);
+            RoomFiller.Dress(library, Layout, Root, furniture, seed);
             TitleBoard();
             if (drill == null) drill = GetComponent<GeneratedDrill>();
             if (drill == null) drill = gameObject.AddComponent<GeneratedDrill>();

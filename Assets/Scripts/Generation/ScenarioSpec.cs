@@ -22,6 +22,8 @@ namespace EscapeFire.Generation
         public readonly List<string> Npcs = new List<string>();
         public readonly List<string> Goals = new List<string>();
         public int Level = 1;
+        public string BuildingType = "school";
+        public int Floor = 1;
 
         /// <summary>Validates (shared Tier-1 rules) then parses. Returns null and the errors when invalid.</summary>
         public static ScenarioSpec Parse(JToken token, out List<string> errors)
@@ -39,6 +41,10 @@ namespace EscapeFire.Generation
             V4Catalog.TryNumber(o["width_m"], out s.Width);
             V4Catalog.TryNumber(o["depth_m"], out s.Depth);
             if (o["level"] != null && V4Catalog.TryNumber(o["level"], out float level)) s.Level = (int)level;
+            if (o["building_type"] != null && o["building_type"].Type != JTokenType.Null)
+                s.BuildingType = V4Catalog.Text(o["building_type"]).Trim().ToLowerInvariant();
+            if (o["floor"] != null && o["floor"].Type != JTokenType.Null && V4Catalog.TryNumber(o["floor"], out float floor))
+                s.Floor = (int)floor;
             foreach (JObject e in o["exits"])
             {
                 V4Catalog.TryNumber(e["position"], out float p);
