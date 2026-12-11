@@ -38,6 +38,12 @@ namespace EscapeFire.Interactions
             if (checker != null) checker.CanOpenDoorSafely();
         }
 
+        public void ApplyPhysicalPush(Vector3 contactPoint, Vector3 pushDelta, float dt)
+        {
+            if (_leftGrab != null) _leftGrab.ApplyPhysicalPush(contactPoint, pushDelta, dt);
+            if (_rightGrab != null) _rightGrab.ApplyPhysicalPush(contactPoint, pushDelta, dt);
+        }
+
         public void Configure(Transform left, Transform right, Collider blocker)
         {
             leftHinge = left;

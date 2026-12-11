@@ -21,7 +21,8 @@ namespace EscapeFire.Interactions
         [Tooltip("Hangs on its wall bracket (kinematic) until first grabbed; physics only after the learner lets go.")]
         [SerializeField] private bool mountedOnWall = true;
 
-        [Header("Haptics")]
+        [Header("Haptics & Weight")]
+        [SerializeField] private float massKg = 6.0f;
         [SerializeField] private float sprayHapticAmplitude = 0.25f;
         [SerializeField] private float shockHapticAmplitude = 1.0f;
         [SerializeField] private float shockHapticDuration = 0.6f;
@@ -33,6 +34,7 @@ namespace EscapeFire.Interactions
 
         public bool IsHeld => _grab != null && _grab.isSelected;
         public FireExtinguisher Extinguisher => _extinguisher;
+        public float MassKg => massKg;
 
         private void Awake()
         {
@@ -73,12 +75,16 @@ namespace EscapeFire.Interactions
         private void OnGrabbed(SelectEnterEventArgs args)
         {
             _holder = args.interactorObject as XRBaseInputInteractor;
+            if (massKg >= 3f)
+                HandHaptics.Trigger(_holder, HapticEvent.HeavyLift);
+            ApplyWeight();
         }
 
         private void OnReleased(SelectExitEventArgs args)
         {
             _extinguisher.StopSpray();
             _holder = null;
+            RestoreWeight();
             // XRI restores the pre-grab kinematic state on release; once taken off the wall it obeys gravity.
             // Still on its hook (never lifted): it keeps hanging there.
             var mount = GetComponent<ExtinguisherMount>();
@@ -90,7 +96,33 @@ namespace EscapeFire.Interactions
             }
         }
 
-        private void OnTriggerPressed(ActivateEventArgs args)
+        // weight: a heavy bottle trails the hand and turns slowly (XRI target smoothing scaled by 1/sqrt(mass))
+        private bool _weightApplied, _prevSmoothPos, _prevSmoothRot;
+        private float _prevSmoothPosAmount, _prevSmoothRotAmount;
+
+        /// <summary>XRI smoothing amount (1/s) the held bottle follows the hand with: lower = heavier, more lag.</summary>
+        public float FollowSharpness => LightFollowSharpness * HeavyObjectMath.MassFollowFactor(massKg);
+        public const float LightFollowSharpness = 20f;
+
+        private void ApplyWeight()
+        {
+            if (_weightApplied) return;
+            _weightApplied = true;
+            _prevSmoothPos = _grab.smoothPosition; _prevSmoothPosAmount = _grab.smoothPositionAmount;
+            _prevSmoothRot = _grab.smoothRotation; _prevSmoothRotAmount = _grab.smoothRotationAmount;
+            _grab.smoothPosition = true; _grab.smoothPositionAmount = FollowSharpness;
+            _grab.smoothRotation = true; _grab.smoothRotationAmount = FollowSharpness;
+        }
+
+        private void RestoreWeight()
+        {
+            if (!_weightApplied) return;
+            _weightApplied = false;
+            _grab.smoothPosition = _prevSmoothPos; _grab.smoothPositionAmount = _prevSmoothPosAmount;
+            _grab.smoothRotation = _prevSmoothRot; _grab.smoothRotationAmount = _prevSmoothRotAmount;
+        }
+
+                private void OnTriggerPressed(ActivateEventArgs args)
         {
             if (!_extinguisher.IsPinPulled && autoPullPinOnFirstTrigger && GameSession.Mode == TrainingMode.Guided)
             {
@@ -104,6 +136,7 @@ namespace EscapeFire.Interactions
         }
 
         private float _nextHaptic;
+        private float _nextEmptyHaptic;
 
         /// <summary>
         /// Squeeze (PASS): the lever is analog. Below the valve threshold nothing comes out; above it the flow follows
@@ -118,16 +151,25 @@ namespace EscapeFire.Interactions
                 if (_extinguisher.IsSpraying) _extinguisher.StopSpray();
                 return;
             }
+            if (_extinguisher.IsEmpty)
+            {
+                if (Time.time >= _nextEmptyHaptic)
+                {
+                    _nextEmptyHaptic = Time.time + 0.4f;
+                    HandHaptics.Trigger(_holder, HapticEvent.EmptyExtinguisher);
+                }
+                return;
+            }
             _extinguisher.Flow = squeeze;
             bool powerLive = circuitBreaker != null && circuitBreaker.IsPowerOn;
             bool wasSpraying = _extinguisher.IsSpraying;
             bool spraying = _extinguisher.TrySpray(powerLive);
             if (!spraying && !wasSpraying && _extinguisher.Type == ExtinguisherType.WaterFoam && powerLive)
-                _holder.SendHapticImpulse(shockHapticAmplitude, shockHapticDuration);
+                HandHaptics.Trigger(_holder, HapticEvent.ElectricShock);
             if (spraying && Time.time >= _nextHaptic)
             {
                 _nextHaptic = Time.time + 0.1f;
-                _holder.SendHapticImpulse(sprayHapticAmplitude * squeeze, 0.1f);
+                HandHaptics.Trigger(_holder, HapticEvent.Spray, squeeze);
             }
         }
     }

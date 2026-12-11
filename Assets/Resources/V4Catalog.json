@@ -198,6 +198,16 @@
     }
   },
   "scenario": {
+    "building_types": {
+      "school": "Trường học",
+      "mini_apartment": "Chung cư mini",
+      "high_rise_apartment": "Chung cư cao tầng",
+      "office_building": "Tòa nhà văn phòng"
+    },
+    "floor_range": {
+      "min": 1,
+      "max": 30
+    },
     "width_m": {
       "min": 6,
       "max": 16

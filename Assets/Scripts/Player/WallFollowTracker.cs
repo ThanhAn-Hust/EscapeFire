@@ -52,6 +52,7 @@ namespace EscapeFire.Player
             v.y = 0f;
             if (v.magnitude < minWalkSpeed || !InSmoke(p)) return;
             if (BothHandsOnVictim()) return; // Rautek drag: no hand free for the wall, not a fault (escorting leaves one free)
+            if (FightingFire()) return; // carrying the extinguisher to the fire is not escaping: R10 is about the way out
 
             SecondsWalkingInSmoke += dt;
             if (HandOnWall()) SecondsTouching += dt;
@@ -68,6 +69,12 @@ namespace EscapeFire.Player
         private static bool IsPerson(Collider c) =>
             c.GetComponentInParent<EscapeFire.NPC.NPCSimulator>() != null || c.GetComponentInParent<EscapeFire.NPC.VictimBody>() != null ||
             c.GetComponentInParent<EscapeFire.NPC.PanicRunner>() != null;
+
+        private static bool FightingFire()
+        {
+            foreach (var b in FindObjectsByType<ExtinguisherXRBinding>(FindObjectsSortMode.None)) if (b.IsHeld) return true;
+            return false;
+        }
 
         private static bool BothHandsOnVictim()
         {

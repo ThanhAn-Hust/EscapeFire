@@ -12,6 +12,32 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 87cd6aa5f8d642c4daddc9705d6a30fb, type: 3}
   m_Name: ScenarioAssetLibrary
   m_EditorClassIdentifier: EscapeFire.Runtime::EscapeFire.Generation.ScenarioAssetLibrary
+  fillerDesk:
+  - {fileID: 1333485811181878, guid: 3e50ad8d5b8ed4143ad2f6882db1dcb3, type: 3}
+  - {fileID: 1678797560971030, guid: a75d54721660055458ad1b98221ba023, type: 3}
+  - {fileID: 1041082566024482, guid: abf3a67dc9e96b649bec2fde2c63c293, type: 3}
+  - {fileID: 1417604722825764, guid: 3ec74bf586541a64386d798159775c05, type: 3}
+  - {fileID: 1803711740447776, guid: 07959b3ef64efdd41b4b8022c923f37e, type: 3}
+  - {fileID: 1991754674016686, guid: e4f17a6172a5cd040b4eaf33b02f3c43, type: 3}
+  - {fileID: 1999265337772658, guid: 0da27d2ae3163dd4fac5a732e7828fd1, type: 3}
+  fillerWall:
+  - {fileID: 1147220461484906, guid: dc93c1371b25a3f41be9b77daf61961c, type: 3}
+  - {fileID: 1230492397194982, guid: d8c9b3ac8e1ff1646a5bcb33449de48b, type: 3}
+  - {fileID: 1215303508883312, guid: f48adbc73648a944abc2b2fc0fc0cf6c, type: 3}
+  - {fileID: 1800966491894966, guid: 869b815da57949e47ae1570919ad9813, type: 3}
+  fillerCorner:
+  - {fileID: 1411856492613036, guid: 911d4c5eaa0b3b84b83995d2433ebf94, type: 3}
+  - {fileID: 1151479701139712, guid: 72e996bfaf92c8e458d2faec76b4ef31, type: 3}
+  - {fileID: 1529823375437204, guid: 4a5aa7abc1a0cf047b18a6f9b3067e5b, type: 3}
+  - {fileID: 1699715226610570, guid: 8ef8c628e0a044349a6dc74f5201122b, type: 3}
+  fillerEdge:
+  - {fileID: 1227193648296024, guid: 15fa9e280fc90fe408f14660ac85d0f8, type: 3}
+  - {fileID: 1609770412431588, guid: cdde662d641d7dd4fa1082279978472b, type: 3}
+  - {fileID: 1636076989802232, guid: 8d80648d25b493e429ab2eb1466089f8, type: 3}
+  - {fileID: 1076109458774000, guid: 687bf67a3c047e64bad7852175098d92, type: 3}
+  fillerRug:
+  - {fileID: 1179280299288082, guid: 6e4e5f27baecf0042a048cb9eeb99171, type: 3}
+  - {fileID: 1193361958800708, guid: 07751b6a4092629438c147af65e877b3, type: 3}
   categories:
   - category: desk
     prefabs:

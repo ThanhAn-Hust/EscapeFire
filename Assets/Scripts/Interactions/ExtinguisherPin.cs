@@ -87,7 +87,11 @@ namespace EscapeFire.Interactions
                 {
                     _attemptSpent = true;
                     extinguisher.PullSafetyPin();
-                    if (extinguisher.IsPinPulled) Remove();
+                    if (extinguisher.IsPinPulled)
+                    {
+                        HandHaptics.Trigger(_puller, HapticEvent.PinPull);
+                        Remove();
+                    }
                 }
             }
         }

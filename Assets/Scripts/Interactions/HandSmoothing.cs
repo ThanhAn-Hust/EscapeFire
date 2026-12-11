@@ -44,9 +44,69 @@ namespace EscapeFire.Interactions
         }
     }
 
-    /// <summary>Short controller vibrations for holding people (grip taken, snag, grip lost, friction while dragging).</summary>
+    public enum HapticEvent
+    {
+        Grab,
+        WallTouch,
+        PinPull,
+        Spray,
+        HotDoor,
+        PersonTouch,
+        GripLost,
+        HeavyLift,
+        EmptyExtinguisher,
+        ElectricShock
+    }
+
+    public readonly struct HapticPattern
+    {
+        public readonly float Amplitude;
+        public readonly float Duration;
+
+        public HapticPattern(float amplitude, float duration)
+        {
+            Amplitude = amplitude;
+            Duration = duration;
+        }
+    }
+
+    /// <summary>Unified controller vibration table for all VR interactions (grab, wall contact, pin pull, spray, hot door, rescue).</summary>
     public static class HandHaptics
     {
+        public static System.Action<HapticEvent, float, float> OnRecorded;
+
+        public static HapticPattern GetPattern(HapticEvent ev, float scale = 1f)
+        {
+            float s = Mathf.Clamp01(scale);
+            switch (ev)
+            {
+                case HapticEvent.Grab: return new HapticPattern(0.22f * s, 0.04f);
+                case HapticEvent.WallTouch: return new HapticPattern(0.18f * s, 0.03f);
+                case HapticEvent.PinPull: return new HapticPattern(0.55f * s, 0.12f);
+                case HapticEvent.Spray: return new HapticPattern(0.25f * s, 0.10f);
+                case HapticEvent.HotDoor: return new HapticPattern(0.65f * s, 0.25f);
+                case HapticEvent.PersonTouch: return new HapticPattern(0.20f * s, 0.05f);
+                case HapticEvent.GripLost: return new HapticPattern(0.45f * s, 0.14f);
+                case HapticEvent.HeavyLift: return new HapticPattern(0.30f * s, 0.08f);
+                case HapticEvent.EmptyExtinguisher: return new HapticPattern(0.40f * s, 0.18f);
+                case HapticEvent.ElectricShock: return new HapticPattern(1.00f * s, 0.60f);
+                default: return new HapticPattern(0.20f * s, 0.05f);
+            }
+        }
+
+        public static HapticPattern Record(HapticEvent ev, float scale = 1f)
+        {
+            var p = GetPattern(ev, scale);
+            OnRecorded?.Invoke(ev, p.Amplitude, p.Duration);
+            return p;
+        }
+
+        public static void Trigger(UnityEngine.XR.Interaction.Toolkit.Interactors.XRBaseInputInteractor hand, HapticEvent ev, float scale = 1f)
+        {
+            var p = Record(ev, scale);
+            Pulse(hand, p.Amplitude, p.Duration);
+        }
+
         public static void Pulse(UnityEngine.XR.Interaction.Toolkit.Interactors.XRBaseInputInteractor hand, float amplitude, float seconds)
         {
             if (hand == null) return;

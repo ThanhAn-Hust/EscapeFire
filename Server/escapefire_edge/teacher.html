@@ -5,13 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EscapeFire — Giảng viên tạo phòng</title>
 <style>
-  body { font-family: system-ui, "Segoe UI", sans-serif; max-width: 760px; margin: 0 auto; padding: 16px; color: #1c2430; background: #f6f7f9; }
+  body { font-family: system-ui, "Segoe UI", sans-serif; max-width: 820px; margin: 0 auto; padding: 16px; color: #1c2430; background: #f6f7f9; }
   h1 { font-size: 1.35rem; }
-  textarea { width: 100%; box-sizing: border-box; min-height: 90px; padding: 10px; font: inherit; border: 1px solid #b8c0cc; border-radius: 6px; }
-  button, select { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid #b8c0cc; background: #fff; }
-  button.primary { background: #b3261e; border-color: #b3261e; color: #fff; }
-  button:disabled { opacity: .5; }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  h2 { font-size: 1.1rem; margin-top: 0; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 76px; padding: 10px; font: inherit; border: 1px solid #b8c0cc; border-radius: 6px; }
+  button, select, input[type="number"], input[type="text"] { font: inherit; padding: 7px 12px; border-radius: 6px; border: 1px solid #b8c0cc; background: #fff; }
+  button.primary { background: #b3261e; border-color: #b3261e; color: #fff; cursor: pointer; }
+  button.secondary { background: #eef1f5; border-color: #b8c0cc; color: #1c2430; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 10px 0; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.92rem; font-weight: 600; }
+  .goals { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 4px; }
+  .goals label { font-weight: 400; font-size: 0.88rem; display: flex; align-items: center; gap: 4px; }
   .card { background: #fff; border: 1px solid #dde1e8; border-radius: 8px; padding: 14px; margin: 14px 0; }
   .warn { background: #fff4d6; border-color: #e0b040; }
   .ok { color: #18703a; }
@@ -22,14 +28,55 @@
 </style>
 </head>
 <body>
-<h1>Tạo phòng diễn tập PCCC bằng mô tả</h1>
-<p>Gõ mô tả, xem trước, rồi gửi vào kính. Trên kính, bấm <b>4. THỬ THÁCH PHÒNG LẠ</b> để mở phòng mới nhất.</p>
+<h1>Tạo phòng diễn tập PCCC</h1>
+<p>Chọn khung kịch bản trên form (hoặc gõ/nói mô tả rồi bấm <b>Trích ra form</b> để sửa lại), xem trước, rồi gửi vào kính. Trên kính, bấm <b>4. THỬ THÁCH PHÒNG LẠ</b> để mở phòng mới nhất.</p>
 
-<textarea id="prompt" maxlength="500" placeholder="Ví dụ: Thư viện tầng 2 nhiều giá sách, cháy từ thùng rác, có sinh viên hoảng loạn"></textarea>
-<div class="row">
-  <label>Cấp độ <select id="level"><option>1</option><option>2</option><option>3</option></select></label>
-  <button id="generate" class="primary">Tạo phòng</button>
-  <span id="status" role="status"></span>
+<div class="card">
+  <h2>1. Mô tả nhanh (tuỳ chọn) hoặc trích ý vào form</h2>
+  <textarea id="prompt" maxlength="500" placeholder="Ví dụ: Chung cư mini tầng 4, phòng có máy in chập điện cháy, có 1 người yếu"></textarea>
+  <div class="row">
+    <button id="extract" class="secondary" type="button">Trích ra form</button>
+    <span id="extract-status" role="status"></span>
+  </div>
+</div>
+
+<div class="card">
+  <h2>2. Khung kịch bản có cấu trúc</h2>
+  <div class="grid">
+    <label class="field">Loại công trình
+      <select id="building_type"></select>
+    </label>
+    <label class="field">Loại phòng
+      <select id="room_type"></select>
+    </label>
+    <label class="field">Tầng (1–30)
+      <input id="floor" type="number" min="1" max="30" value="1">
+    </label>
+    <label class="field">Nguồn cháy (theo loại phòng)
+      <select id="fire_source"></select>
+    </label>
+    <label class="field">Độ khó (cấp độ)
+      <select id="level"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+    </label>
+  </div>
+
+  <div class="row" id="npc-row">
+    <b>Số người cần cứu (tối đa <span id="max-npcs">3</span>):</b>
+  </div>
+
+  <div>
+    <b>Kỹ năng muốn luyện (R01–R12):</b>
+    <div id="learning_goals" class="goals"></div>
+  </div>
+
+  <div class="row" style="margin-top: 14px;">
+    <label><input id="use_llm" type="checkbox" checked> Dùng AI để làm giàu bố cục &amp; lời thoại</label>
+  </div>
+
+  <div class="row">
+    <button id="generate" class="primary" type="button">Tạo phòng</button>
+    <span id="status" role="status"></span>
+  </div>
 </div>
 
 <div id="preview" class="card" hidden>
@@ -37,7 +84,7 @@
   <h2 id="title"></h2>
   <dl id="details"></dl>
   <div class="row">
-    <button id="publish" class="primary">Gửi vào kính</button>
+    <button id="publish" class="primary" type="button">Gửi vào kính</button>
     <span id="published" role="status"></span>
   </div>
 </div>
@@ -48,7 +95,6 @@
 </div>
 
 <script>
-const ROOM = { lab: "Phòng máy / thí nghiệm", library: "Thư viện", office: "Văn phòng", canteen: "Căng-tin", workshop: "Xưởng thực hành" };
 const THING = { desk: "bàn làm việc", computer_desk: "bàn máy tính", chair: "ghế", table: "bàn", round_table: "bàn tròn",
   conference_table: "bàn họp", drafting_table: "bàn vẽ", bookshelf: "giá sách", cabinet: "tủ", server_rack: "tủ server",
   chemical_cabinet: "tủ hóa chất", kitchen_counter: "quầy bếp", fridge: "tủ lạnh", vending_machine: "máy bán hàng",
@@ -59,6 +105,7 @@ const AGENT = { CO2: "bình CO2", WaterFoam: "bình nước/bọt" };
 const NPC = { weak: "người yếu, còn tỉnh", unconscious: "người bất tỉnh", panic: "người hoảng loạn" };
 
 const $ = id => document.getElementById(id);
+let catalogData = null;
 let current = null;
 
 async function call(url, body) {
@@ -74,22 +121,139 @@ function say(element, text, kind) {
   element.className = kind || "";
 }
 
+function populateFireSources() {
+  if (!catalogData) return;
+  const sc = catalogData.scenario;
+  const room = $("room_type").value;
+  const allowed = (sc.room_types[room] || {}).categories || [];
+  const select = $("fire_source");
+  select.replaceChildren();
+  for (const cat of allowed) {
+    if (sc.fire_sources[cat]) {
+      const opt = document.createElement("option");
+      opt.value = cat;
+      opt.textContent = `${THING[cat] || cat} (lớp ${sc.fire_sources[cat]})`;
+      select.append(opt);
+    }
+  }
+}
+
+async function initCatalog() {
+  catalogData = await call("/catalog");
+  const sc = catalogData.scenario;
+
+  const btSel = $("building_type");
+  btSel.replaceChildren();
+  for (const [k, label] of Object.entries(sc.building_types || {})) {
+    const opt = document.createElement("option");
+    opt.value = k;
+    opt.textContent = label;
+    btSel.append(opt);
+  }
+
+  const rtSel = $("room_type");
+  rtSel.replaceChildren();
+  for (const [k, info] of Object.entries(sc.room_types || {})) {
+    const opt = document.createElement("option");
+    opt.value = k;
+    opt.textContent = info.name;
+    rtSel.append(opt);
+  }
+  rtSel.addEventListener("change", populateFireSources);
+  populateFireSources();
+
+  if (sc.floor_range) {
+    $("floor").min = sc.floor_range.min;
+    $("floor").max = sc.floor_range.max;
+  }
+
+  $("max-npcs").textContent = sc.max_npcs;
+  const npcRow = $("npc-row");
+  for (const role of sc.npc_roles || []) {
+    const lbl = document.createElement("label");
+    lbl.textContent = (NPC[role] || role) + ": ";
+    const inp = document.createElement("input");
+    inp.type = "number";
+    inp.min = "0";
+    inp.max = String(sc.max_npcs);
+    inp.value = role === "weak" ? "1" : "0";
+    inp.dataset.npcRole = role;
+    inp.style.width = "56px";
+    lbl.append(inp);
+    npcRow.append(lbl);
+  }
+
+  const goalsDiv = $("learning_goals");
+  goalsDiv.replaceChildren();
+  for (const r of catalogData.rules || []) {
+    const lbl = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = r;
+    lbl.append(cb, r.split("_")[0]);
+    lbl.title = r;
+    goalsDiv.append(lbl);
+  }
+}
+
+function readForm() {
+  const npc_counts = {};
+  for (const inp of document.querySelectorAll("input[data-npc-role]")) {
+    const val = Math.max(0, Number(inp.value) || 0);
+    if (val > 0) npc_counts[inp.dataset.npcRole] = val;
+  }
+  const learning_goals = Array.from(document.querySelectorAll("#learning_goals input:checked")).map(cb => cb.value);
+  return {
+    building_type: $("building_type").value || null,
+    room_type: $("room_type").value || null,
+    floor: Number($("floor").value) || 1,
+    fire_source: $("fire_source").value || null,
+    npc_counts,
+    level: Number($("level").value) || 1,
+    learning_goals: learning_goals.length ? learning_goals : null,
+  };
+}
+
+function applyForm(form) {
+  if (form.building_type && $("building_type").querySelector(`option[value="${form.building_type}"]`))
+    $("building_type").value = form.building_type;
+  if (form.room_type && $("room_type").querySelector(`option[value="${form.room_type}"]`)) {
+    $("room_type").value = form.room_type;
+    populateFireSources();
+  }
+  if (form.floor != null) $("floor").value = form.floor;
+  if (form.fire_source && $("fire_source").querySelector(`option[value="${form.fire_source}"]`))
+    $("fire_source").value = form.fire_source;
+  if (form.level != null) $("level").value = String(form.level);
+  if (form.npc_counts) {
+    for (const inp of document.querySelectorAll("input[data-npc-role]")) {
+      inp.value = String(form.npc_counts[inp.dataset.npcRole] || 0);
+    }
+  }
+}
+
 function show(result, prompt) {
   const s = result.spec;
-  current = { spec: s, prompt, source: result.source };
+  const sc = (catalogData && catalogData.scenario) || { room_types: {}, building_types: {} };
+  current = { spec: s, prompt: prompt || s.title, source: result.source };
   const fallback = $("fallback");
-  fallback.hidden = result.source !== "template";
+  const isFallback = result.source === "template" || result.source === "form_fallback";
+  fallback.hidden = !isFallback;
   fallback.textContent = "AI KHÔNG tạo được phòng theo mô tả này. Dưới đây là PHÒNG MẪU có sẵn, không phải phòng do AI viết. Lý do: "
     + (result.errors || []).join(", ");
   $("title").textContent = s.title;
+  const btLabel = s.building_type ? ((sc.building_types || {})[s.building_type] || s.building_type) : "Không rõ";
+  const rtLabel = ((sc.room_types || {})[s.room_type] || {}).name || s.room_type;
   const rows = [
-    ["Loại phòng", `${ROOM[s.room_type] || s.room_type}, ${s.width_m} × ${s.depth_m} m, cấp ${s.level}`],
+    ["Công trình & tầng", `${btLabel}${s.floor ? `, tầng ${s.floor}` : ""}`],
+    ["Loại phòng", `${rtLabel}, ${s.width_m} × ${s.depth_m} m, cấp ${s.level}`],
     ["Nguồn cháy", `${THING[s.fire.source] || s.fire.source} (lớp ${s.fire.class})`],
     ["Bình chữa cháy", s.extinguishers.map(x => `${x.count || 1} ${AGENT[x.type] || x.type}`).join(", ")],
     ["Lối thoát", s.exits.map(e => `tường ${WALL[e.wall] || e.wall}`).join(", ")],
     ["Đồ đạc", (s.furniture || []).map(f => `${f.count} ${THING[f.category] || f.category}`).join(", ") || "không có"],
     ["Người cần giúp", (s.npcs || []).map(n => NPC[n.role] || n.role).join(", ") || "không có"],
     ["Mục tiêu học", s.learning_goals.join(", ")],
+    ["Nguồn tạo", result.source],
   ];
   const list = $("details");
   list.replaceChildren();
@@ -105,24 +269,44 @@ function show(result, prompt) {
 
 async function refresh() {
   const { rooms } = await call("/rooms");
+  const sc = (catalogData && catalogData.scenario) || { room_types: {} };
   const list = $("rooms");
   list.reversed = true;
   list.replaceChildren(...rooms.slice(0, 10).map((r, i) => {
     const li = document.createElement("li");
-    li.textContent = `${r.title} — ${ROOM[r.room_type] || r.room_type}, ${r.created}`
+    const rtLabel = ((sc.room_types || {})[r.room_type] || {}).name || r.room_type;
+    li.textContent = `${r.title} — ${rtLabel}, ${r.created}`
       + (r.source === "template" ? " (phòng mẫu)" : "") + (i === 0 ? " ← kính sẽ mở phòng này" : "");
     return li;
   }));
 }
 
+$("extract").addEventListener("click", async () => {
+  const text = $("prompt").value.trim();
+  if (text.length < 3) return say($("extract-status"), "Hãy gõ mô tả để trích.", "err");
+  $("extract").disabled = true;
+  say($("extract-status"), "Đang trích ý vào form…");
+  try {
+    const res = await call("/rooms/extract", { text });
+    applyForm(res.form);
+    say($("extract-status"), `Đã điền form (${res.source}). Hãy kiểm tra rồi bấm Tạo phòng.`, "ok");
+  } catch (error) {
+    say($("extract-status"), "Không trích được: " + error.message, "err");
+  } finally {
+    $("extract").disabled = false;
+  }
+});
+
 $("generate").addEventListener("click", async () => {
   const prompt = $("prompt").value.trim();
-  if (prompt.length < 3) return say($("status"), "Hãy gõ mô tả phòng.", "err");
+  const form = readForm();
+  const use_llm = $("use_llm").checked;
   $("generate").disabled = true;
   $("preview").hidden = true;
-  say($("status"), "AI đang viết phòng, có thể mất tới một phút…");
+  say($("status"), use_llm ? "AI đang điền chi tiết phòng…" : "Đang dựng phòng từ form…");
   try {
-    show(await call("/scenario/generate", { prompt, level: Number($("level").value) }), prompt);
+    const body = { prompt, level: form.level || 1, form, use_llm };
+    show(await call("/scenario/generate", body), prompt);
     say($("status"), "");
   } catch (error) {
     say($("status"), "Không tạo được: " + error.message, "err");
@@ -142,7 +326,7 @@ $("publish").addEventListener("click", async () => {
   }
 });
 
-refresh().catch(() => {});
+initCatalog().then(() => refresh()).catch(() => {});
 </script>
 </body>
 </html>

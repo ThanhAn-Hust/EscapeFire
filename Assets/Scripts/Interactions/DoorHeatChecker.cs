@@ -25,6 +25,7 @@ namespace EscapeFire.Interactions
         [SerializeField] private Collider surface;
 
         private float _backHeld, _palmHeld;
+        private float _nextHotHaptic = -100f;
         private bool _palmHintShown, _burned;
 
         [Header("Visuals & Audio")]
@@ -99,6 +100,11 @@ namespace EscapeFire.Interactions
                 Vector3 closest = surface.ClosestPoint(hand.position);
                 Vector3 toDoor = closest - hand.position;
                 if (toDoor.magnitude > touchDistance) continue;
+                if (isDoorHot && Time.time >= _nextHotHaptic)
+                {
+                    _nextHotHaptic = Time.time + 0.35f;
+                    HandHaptics.Trigger(i, HapticEvent.HotDoor);
+                }
                 Vector3 dir = toDoor.sqrMagnitude > 1e-6f ? toDoor.normalized : -surface.transform.forward;
                 bool isLeft = hand.parent != null && hand.parent.name.StartsWith("Left") || hand.name.StartsWith("Left");
                 for (var t = hand; t != null && !isLeft; t = t.parent) if (t.name.StartsWith("Left")) isLeft = true;
