@@ -19,6 +19,9 @@ namespace EscapeFire.Tests.PlayMode.XR
     public abstract class XRSceneTest
     {
         protected XRInputDriver Xr;
+
+        /// <summary>Recordings: the head walks and turns at a human pace instead of jumping to the next spot.</summary>
+        protected virtual bool HumanPace => false;
         private static string _shotDir;
 
         [TearDown]
@@ -59,16 +62,63 @@ namespace EscapeFire.Tests.PlayMode.XR
         /// <summary>Stands the learner at <paramref name="eye"/> looking at <paramref name="target"/>, hands relaxed.</summary>
         protected IEnumerator StandAt(Vector3 eye, Vector3 target, float settle = 0.2f)
         {
-            Xr.LookAt(eye, target);
             Quaternion look = Quaternion.LookRotation(Flat(target - eye));
-            Xr.SetHand(Hand.Left, eye + look * new Vector3(-0.2f, -0.45f, 0.25f), look);
-            Xr.SetHand(Hand.Right, eye + look * new Vector3(0.2f, -0.45f, 0.25f), look);
+            Vector3 left = eye + look * new Vector3(-0.22f, -0.22f, 0.40f), right = eye + look * new Vector3(0.22f, -0.22f, 0.40f);
+            if (HumanPace)
+            {
+                yield return Glide(eye, target);
+                yield return Xr.MoveHand(Hand.Left, left, look, 0.25f);
+                yield return Xr.MoveHand(Hand.Right, right, look, 0.25f);
+                Xr.Relax(Hand.Left);
+                Xr.Relax(Hand.Right);
+            }
+            else
+            {
+                Xr.LookAt(eye, target);
+                Xr.SetHand(Hand.Left, left, look);
+                Xr.SetHand(Hand.Right, right, look);
+            }
             yield return Xr.Wait(settle);
         }
 
-        /// <summary>Fingertip (poke point) of a hand, as XRI uses it.</summary>
+        /// <summary>Head to a new spot in one go; at a human pace while recording, hands (and what they hold) coming along.</summary>
+        protected IEnumerator HeadTo(Vector3 eye, Vector3 target)
+        {
+            if (HumanPace) yield return Glide(eye, target);
+            else Xr.LookAt(eye, target);
+        }
+
+        /// <summary>Walks and turns the head to <paramref name="eye"/> / <paramref name="target"/>, the hands moving with the body.</summary>
+        protected IEnumerator Glide(Vector3 eye, Vector3 target, float speed = 1.1f, float turn = 80f)
+        {
+            Vector3 from = Xr.HeadPosition;
+            Quaternion fromRot = Xr.HeadRotation, toRot = Quaternion.LookRotation(target - eye);
+            Quaternion body = Quaternion.LookRotation(Flat(fromRot * Vector3.forward)), toBody = Quaternion.LookRotation(Flat(target - eye));
+            Vector3[] pos = { Quaternion.Inverse(body) * (Xr.HandPosition(Hand.Left) - from), Quaternion.Inverse(body) * (Xr.HandPosition(Hand.Right) - from) };
+            Quaternion[] rot = { Quaternion.Inverse(body) * Xr.HandRotation(Hand.Left), Quaternion.Inverse(body) * Xr.HandRotation(Hand.Right) };
+            float seconds = Mathf.Max(Vector3.Distance(from, eye) / speed, Quaternion.Angle(fromRot, toRot) / turn, 0.1f);
+            for (float t = 0f; ; t += Time.deltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / seconds);
+                Vector3 p = Vector3.Lerp(from, eye, k);
+                Quaternion b = Quaternion.Slerp(body, toBody, k);
+                Xr.SetHead(p, LevelSlerp(fromRot, toRot, k));
+                Xr.SetHand(Hand.Left, p + b * pos[0], b * rot[0]);
+                Xr.SetHand(Hand.Right, p + b * pos[1], b * rot[1]);
+                if (t >= seconds) yield break;
+                yield return null;
+            }
+        }
+
+        /// <summary>Between two looks without tilting the head sideways (a plain slerp rolls the picture).</summary>
+        protected static Quaternion LevelSlerp(Quaternion a, Quaternion b, float k) =>
+            Quaternion.LookRotation(Quaternion.Slerp(a, b, k) * Vector3.forward, Vector3.up);
+
+        /// <summary>The index fingertip the learner sees — what a person aims with (not XRI's hidden poke point).</summary>
         protected Transform PokeTip(Hand hand)
         {
+            foreach (var h in Object.FindObjectsByType<EscapeFire.Player.ControllerHand>(FindObjectsSortMode.None))
+                if (h.name.StartsWith(hand == Hand.Left ? "Left" : "Right") && h.IndexTip != null) return h.IndexTip;
             string side = hand == Hand.Left ? "Left" : "Right";
             foreach (var p in Object.FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Interactors.XRPokeInteractor>(FindObjectsSortMode.None))
                 for (var t = p.transform; t != null; t = t.parent)
@@ -82,9 +132,13 @@ namespace EscapeFire.Tests.PlayMode.XR
         /// </summary>
         protected IEnumerator Poke(Hand hand, Vector3 surfacePoint, Vector3 intoSurface, float depth, float hold = 0.3f)
         {
-            Quaternion rot = Quaternion.LookRotation(intoSurface, Vector3.up);
-            Xr.SetHand(hand, surfacePoint - intoSurface * 0.25f, rot);
-            yield return Xr.Wait(0.05f);
+            // a table button is pressed with the controller tilted about 45 degrees, not with the wrist pointing straight down
+            Vector3 flat = surfacePoint - Xr.HeadPosition; flat.y = 0f;
+            Vector3 aim = intoSurface.y < -0.9f && flat.sqrMagnitude > 1e-4f ? (flat.normalized + Vector3.down).normalized : intoSurface;
+            Quaternion rot = Quaternion.LookRotation(aim, Vector3.up);
+            if (HumanPace) yield return Xr.MoveHand(hand, surfacePoint - intoSurface * 0.18f, rot, 0.5f);
+            else Xr.SetHand(hand, surfacePoint - intoSurface * 0.25f, rot);
+            yield return Xr.Wait(0.4f); // the physical hand catches up
             var tip = PokeTip(hand);
             Vector3 tipOffset = tip != null ? tip.position - Xr.HandPosition(hand) : Vector3.zero;
             Vector3 start = surfacePoint - intoSurface * 0.06f - tipOffset;
@@ -92,6 +146,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return Xr.MoveHand(hand, surfacePoint + intoSurface * depth - tipOffset, rot, 0.25f);
             yield return Xr.Wait(hold);
             yield return Xr.MoveHand(hand, start, rot, 0.2f);
+            Xr.Relax(hand);
         }
 
         /// <summary>Moves a gripping hand along an arc around a hinge (opening a door, pulling a lever).</summary>

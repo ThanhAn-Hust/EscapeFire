@@ -51,12 +51,10 @@ namespace EscapeFire.Player
 
         private void Update()
         {
-            bool breathingSmoke = smokeController != null
-                && heightDetector != null
-                && heightDetector.HeadTransform != null
-                && BreathingRules.IsBreathingSmoke(heightDetector.HeadTransform.position.y,
-                                                   smokeController.CurrentSmokeHeight,
-                                                   heightDetector.IsCrouching);
+            // the smoke where the head really is: clean air in a stairwell costs nothing, smoke in the corridor does
+            var head = heightDetector != null ? heightDetector.HeadTransform : null;
+            bool breathingSmoke = head != null
+                && BreathingRules.IsBreathingSmoke(head.position.y, SmokeAir.LayerAt(head.position), heightDetector.IsCrouching);
 
             float before = _model.Current;
             // A towel over nose and mouth (wet: much better) slows the loss (plan Phần B.1-7).

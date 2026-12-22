@@ -266,7 +266,7 @@
     {
       "id": "R09_RESCUE_KEEP_LOW",
       "title": "Hỗ trợ người bị nạn trong khói",
-      "statement": "Người còn tỉnh: dìu đi, cả hai giữ thấp. Người bất tỉnh: kéo sát sàn (Rautek / kéo bằng chăn), giữ đầu thấp, bảo vệ đầu cổ khi xuống cầu thang.",
+      "statement": "Người còn tỉnh: dìu đi, cả hai giữ thấp. Người bất tỉnh: kéo sát sàn (luồn hai tay dưới nách, hoặc kéo bằng chăn), giữ đầu thấp, bảo vệ đầu cổ khi xuống cầu thang.",
       "usedBy": [
         "score:rescue",
         "npc:EscortGrip",
@@ -290,7 +290,7 @@
         "question": "Đưa một người bất tỉnh ra khỏi phòng nhiều khói, cách nào đúng?",
         "options": [
           "Bế đứng người đó lên và chạy",
-          "Kéo sát sàn (kiểu Rautek hoặc kéo bằng chăn), giữ đầu thấp",
+          "Luồn hai tay dưới nách kéo sát sàn (hoặc kéo bằng chăn), giữ đầu thấp",
           "Để nguyên tại chỗ rồi tự thoát"
         ],
         "answer": 1,

@@ -37,11 +37,22 @@ namespace EscapeFire.Hazards
 
         public void SetViewer(Transform t) => viewer = t;
 
+        private Renderer _room;
+        /// <summary>The smoke volume's box, on the volume object or a child of it: its footprint is the room.</summary>
+        private Renderer Room
+        {
+            get
+            {
+                if (_room == null && smokeVolumeTransform != null) _room = smokeVolumeTransform.GetComponentInChildren<Renderer>(true);
+                return _room;
+            }
+        }
+
         /// <summary>True if the point is inside this room's footprint (the smoke volume).</summary>
         public bool ContainsXZ(Vector3 p)
         {
-            if (smokeVolumeTransform == null || !smokeVolumeTransform.TryGetComponent<Renderer>(out var room)) return true;
-            Bounds rb = room.bounds;
+            if (Room == null) return true;
+            Bounds rb = Room.bounds;
             return p.x >= rb.min.x && p.x <= rb.max.x && p.z >= rb.min.z && p.z <= rb.max.z;
         }
 
@@ -79,7 +90,7 @@ namespace EscapeFire.Hazards
         {
             CurrentSmokeHeight = initialSmokeHeight;
             // no smoke before the fire: the volume would grey out the ceiling (its bounds still mark the room)
-            if (smokeVolumeTransform != null && smokeVolumeTransform.TryGetComponent<Renderer>(out var vr)) vr.forceRenderingOff = true;
+            if (Room != null) Room.forceRenderingOff = true;
         }
 
 
@@ -113,74 +124,25 @@ namespace EscapeFire.Hazards
             shape.angle = 22f;
             shape.radius = 0.35f;
 
-            Vector3 roomCentre = smokeVolumeTransform != null ? smokeVolumeTransform.position : transform.position;
-            Vector3 roomSize = smokeVolumeTransform != null ? smokeVolumeTransform.lossyScale : new Vector3(16f, 1f, 12f);
+            Vector3 roomCentre = Room != null ? Room.bounds.center : transform.position;
+            Vector3 roomSize = Room != null ? Room.bounds.size : new Vector3(16f, 1f, 12f);
             _ceiling = MakeSmoke("SmokeCeilingLayer", new Vector3(roomCentre.x, initialSmokeHeight, roomCentre.z), Quaternion.identity,
                 ParticleSystemShapeType.Box, new Vector3(roomSize.x * 0.9f, 0.3f, roomSize.z * 0.9f),
                 new ParticleSystem.MinMaxCurve(1.6f, 2.8f), new ParticleSystem.MinMaxCurve(7f, 11f),
                 new ParticleSystem.MinMaxCurve(0.05f, 0.25f), 0.6f);
 
-            if (smokeVolumeTransform != null && smokeVolumeTransform.TryGetComponent<Renderer>(out var vr))
+            if (Room != null)
             {
                 _volumeMaterial = RuntimeVisuals.ParticleMaterial(new Color(smokeColor.r, smokeColor.g, smokeColor.b, 0.35f));
-                vr.sharedMaterial = _volumeMaterial;
-                vr.forceRenderingOff = false;
+                Room.sharedMaterial = _volumeMaterial;
+                Room.forceRenderingOff = false;
             }
         }
 
         private ParticleSystem MakeSmoke(string name, Vector3 pos, Quaternion rot, ParticleSystemShapeType shapeType, Vector3 boxScale,
-            ParticleSystem.MinMaxCurve size, ParticleSystem.MinMaxCurve lifetime, ParticleSystem.MinMaxCurve speed, float alpha)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(transform, true);
-            go.transform.SetPositionAndRotation(pos, rot);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = ps.main;
-            main.loop = true;
-            main.playOnAwake = false;
-            main.startLifetime = lifetime;
-            main.startSpeed = speed;
-            main.startSize = size;
-            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.startColor = new Color(smokeColor.r, smokeColor.g, smokeColor.b, alpha);
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 400;
-            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
-            var emission = ps.emission;
-            emission.rateOverTime = 0f;
-            var shape = ps.shape;
-            shape.shapeType = shapeType;
-            shape.scale = boxScale;
-            var sizeLife = ps.sizeOverLifetime;
-            sizeLife.enabled = true;
-            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 2.6f));
-            var col = ps.colorOverLifetime;
-            col.enabled = true;
-            var grad = new Gradient();
-            grad.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                         new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0.8f, 0.7f), new GradientAlphaKey(0f, 1f) });
-            col.color = grad;
-            var noise = ps.noise;
-            noise.enabled = true;
-            noise.strength = 0.35f;
-            noise.frequency = 0.25f;
-            noise.scrollSpeed = 0.2f;
-            // Roll along the ceiling instead of passing through it.
-            var collision = ps.collision;
-            collision.enabled = true;
-            collision.type = ParticleSystemCollisionType.Planes;
-            var ceilingPlane = new GameObject("CeilingPlane").transform;
-            ceilingPlane.SetParent(transform, true);
-            ceilingPlane.SetPositionAndRotation(new Vector3(pos.x, initialSmokeHeight + 1.1f, pos.z), Quaternion.Euler(180f, 0f, 0f));
-            collision.AddPlane(ceilingPlane);
-            collision.dampen = 0.6f;
-            collision.bounce = 0f;
-            var pr = go.GetComponent<ParticleSystemRenderer>();
-            pr.sharedMaterial = RuntimeVisuals.ParticleMaterial(Color.white);
-            pr.sortingFudge = 10f;
-            return ps;
-        }
+            ParticleSystem.MinMaxCurve size, ParticleSystem.MinMaxCurve lifetime, ParticleSystem.MinMaxCurve speed, float alpha) =>
+            SmokePuffs.Make(transform, name, pos, rot, shapeType, boxScale, size, lifetime, speed,
+                new Color(smokeColor.r, smokeColor.g, smokeColor.b, alpha), initialSmokeHeight + 1.1f);
 
         private void UpdateVisuals()
         {
@@ -190,12 +152,12 @@ namespace EscapeFire.Hazards
 
             float k = Thickness;
             float intensity = Mathf.Clamp(targetFire.FireIntensity / Mathf.Max(1f, targetFire.InitialIntensity), 0.4f, 1.6f);
-            SetRate(_plume, burning ? plumeRate * intensity : 0f);
+            SmokePuffs.SetRate(_plume, burning ? plumeRate * intensity : 0f);
             if (_ceiling != null)
             {
                 var p = _ceiling.transform.position;
                 _ceiling.transform.position = new Vector3(p.x, CurrentSmokeHeight + 0.35f, p.z);
-                SetRate(_ceiling, ceilingRate * Mathf.Lerp(0.3f, 1.2f, k));
+                SmokePuffs.SetRate(_ceiling, ceilingRate * Mathf.Lerp(0.3f, 1.2f, k));
             }
             if (_volumeMaterial != null)
                 _volumeMaterial.SetColor("_BaseColor", new Color(smokeColor.r, smokeColor.g, smokeColor.b, Mathf.Lerp(0.3f, 0.75f, k)));
@@ -204,21 +166,9 @@ namespace EscapeFire.Hazards
             if (eye == null && Camera.main != null) eye = Camera.main.transform;
             if (eye == null) return;
             // Only while the head is inside this room (corridor / stairs have their own SmokeZone).
-            if (smokeVolumeTransform != null && smokeVolumeTransform.TryGetComponent<Renderer>(out var room))
-            {
-                Bounds rb = room.bounds;
-                if (eye.position.x < rb.min.x || eye.position.x > rb.max.x || eye.position.z < rb.min.z || eye.position.z > rb.max.z) return;
-            }
+            if (!ContainsXZ(eye.position) || eye.position.y < -0.5f) return;
             bool headInSmoke = eye.position.y > CurrentSmokeHeight;
             SmokeFog.Request(0.02f + 0.07f * k + (headInSmoke ? 0.18f : 0f), Color.Lerp(new Color(0.35f, 0.35f, 0.36f), smokeColor, k));
-        }
-
-        private static void SetRate(ParticleSystem ps, float rate)
-        {
-            if (ps == null) return;
-            var e = ps.emission;
-            e.rateOverTime = rate;
-            if (rate > 0f && !ps.isPlaying) ps.Play();
         }
 
         private void LateUpdate() => UpdateVisuals();

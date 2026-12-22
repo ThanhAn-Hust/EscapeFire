@@ -121,6 +121,15 @@ namespace EscapeFire.Tests.PlayMode.XR
             CollectionAssert.DoesNotContain(saved[0].Result.Unnoticed, chosen, "the step the learner chose stays chosen");
             StringAssert.Contains("TỰ ĐÁNH GIÁ", GameObject.Find("SelfCheck").GetComponent<TMPro.TMP_Text>().text);
 
+            yield return PressUi("CHI TIẾT");
+            yield return StickWalk(Vector3.zero);
+            yield return FaceBoard();
+            Assert.IsNull(GameObject.Find("Glance"), "the words replace the pictures");
+            StringAssert.Contains("Theo:", GameObject.Find("Summary").GetComponent<TMPro.TMP_Text>().text, "why, and which rule");
+            Shot("flow_04c_aar_details");
+            yield return PressUi("CHI TIẾT");
+            Assert.IsNotNull(GameObject.Find("Glance"));
+
             // AAR -> menu
             yield return PressUi("VỀ MENU CHÍNH");
             yield return WaitForScene(SceneNames.MAIN_MENU);

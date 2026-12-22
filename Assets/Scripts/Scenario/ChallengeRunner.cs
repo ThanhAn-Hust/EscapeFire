@@ -81,12 +81,15 @@ namespace EscapeFire.Scenario
                 case "SMOKE_SURGE":
                 {
                     var smoke = FindFirstObjectByType<SmokeDensityController>();
+                    if (!ServerBurning()) return "fire_is_out"; // no new smoke and no spreading from a fire that is out
                     return smoke != null && smoke.CanSurge ? null : "smoke_cannot_surge";
                 }
                 case "LIGHTS_OFF":
                 {
                     string zone = p.Option("zone");
                     if (_darkZones.Contains(zone)) return "already_active:" + zone;
+                    var floor = FindFirstObjectByType<FloorPower>();
+                    if (floor != null && !floor.IsOn && (zone == "lab" || zone == "corridor")) return "power_already_off:" + zone; // lights are out already
                     if (zone == "lab")
                     {
                         var blackout = FindFirstObjectByType<BlackoutController>();
@@ -118,6 +121,7 @@ namespace EscapeFire.Scenario
                 {
                     var slot = Slot(p.Option("slot"));
                     if (slot == null) return "slot_missing:" + p.Option("slot");
+                    if (!ServerBurning()) return "fire_is_out";
                     if (!slot.IsAvailable) return "slot_unavailable:" + p.Option("slot");
                     var budget = PerformanceBudgetGovernor.Instance;
                     return budget == null || budget.CanSpawnFire ? null : "fps_budget";
@@ -177,7 +181,7 @@ namespace EscapeFire.Scenario
                 case "SMOKE_SURGE":
                 {
                     var smoke = FindFirstObjectByType<SmokeDensityController>();
-                    if (smoke != null && smoke.Surge(p.Number("drop_m", 0.8f), p.Number("speed", 2f)))
+                    if (smoke != null && ServerBurning() && smoke.Surge(p.Number("drop_m", 0.8f), p.Number("speed", 2f)))
                         Mentor("Khói đen đặc đột ngột tràn xuống thấp! Tư thế của bạn lúc này nên thế nào?");
                     break;
                 }
@@ -199,7 +203,7 @@ namespace EscapeFire.Scenario
                 {
                     var slot = Slot(p.Option("slot"));
                     var c = LabProgressiveScenarioController.Instance;
-                    if (slot != null && slot.Ignite(c != null ? c.ServerFire : null, p.Number("intensity", 1f)))
+                    if (slot != null && ServerBurning() && slot.Ignite(c != null ? c.ServerFire : null, p.Number("intensity", 1f)))
                         Mentor($"CẢNH BÁO: Lửa đã lan sang {slot.Description}! Đánh giá lại: dập tiếp hay sơ tán?");
                     break;
                 }
@@ -208,8 +212,8 @@ namespace EscapeFire.Scenario
                     string route = p.Option("route");
                     var door = Door(route);
                     if (door != null) door.Lock(route == "stairwell_a"
-                        ? "Cửa thang A nóng và khói dày phía sau — không mở được. Dùng cầu thang B!"
-                        : "Cửa thang B nóng và khói dày phía sau — không mở được. Dùng cầu thang A!");
+                        ? "Cửa thang A nóng và khói dày phía sau — không mở được." + (GameSession.Mode == TrainingMode.Exam ? "" : " Dùng cầu thang B!")
+                        : "Cửa thang B nóng và khói dày phía sau — không mở được." + (GameSession.Mode == TrainingMode.Exam ? "" : " Dùng cầu thang A!"));
                     var zone = Zone(route);
                     if (zone != null) zone.Flood(0.95f);
                     break;
@@ -233,7 +237,7 @@ namespace EscapeFire.Scenario
             {
                 var blackout = FindFirstObjectByType<BlackoutController>();
                 if (blackout != null) blackout.Trigger();
-                Mentor("Mất điện chiếu sáng! Chỉ còn đèn khẩn cấp. Hãy tìm biển EXIT màu xanh và lần theo mép tường.");
+                Mentor(GameSession.Mode == TrainingMode.Exam ? "Mất điện chiếu sáng! Chỉ còn đèn khẩn cấp." : "Mất điện chiếu sáng! Chỉ còn đèn khẩn cấp. Hãy tìm biển EXIT màu xanh và lần theo mép tường.");
                 return;
             }
             var z = Zone(zone);
@@ -245,7 +249,8 @@ namespace EscapeFire.Scenario
                 if (l.name.Contains("ExitGlow")) continue;
                 l.intensity *= l.name.StartsWith("Emergency") ? 0.3f : 0f;
             }
-            Mentor(zone == "corridor" ? "Hành lang mất điện, chỉ còn biển EXIT phát sáng. Một tay lần theo tường!" : "Buồng thang mất điện — vịn lan can, đi chậm từng bậc.");
+            Mentor(GameSession.Mode == TrainingMode.Exam ? (zone == "corridor" ? "Hành lang mất điện." : "Buồng thang mất điện.")
+                : zone == "corridor" ? "Hành lang mất điện, chỉ còn biển EXIT phát sáng. Một tay lần theo tường!" : "Buồng thang mất điện — vịn lan can, đi chậm từng bậc.");
         }
 
         private static SmokeZone Zone(string key)
@@ -262,6 +267,12 @@ namespace EscapeFire.Scenario
             if (b == null || !RouteDoor.TryGetValue(route, out var path)) return null;
             var t = b.Find(path);
             return t != null ? t.GetComponent<PushBarDoor>() : null;
+        }
+
+        private static bool ServerBurning()
+        {
+            var c = LabProgressiveScenarioController.Instance;
+            return c == null || c.ServerFire == null || (c.ServerFire.isActiveAndEnabled && !c.ServerFire.IsExtinguished);
         }
 
         private static SecondaryFireSlot Slot(string key)

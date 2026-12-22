@@ -236,7 +236,8 @@ namespace EscapeFire.Scenario
             var fire = controller != null ? controller.ServerFire : null;
             ctx.FireBurning = fire != null && fire.isActiveAndEnabled && !fire.IsExtinguished;
 
-            for (int i = 0; secondaryFireSlots != null && i < secondaryFireSlots.Length; i++)
+            ctx.SmokeCanSurge &= ctx.FireBurning; // nothing new comes from a fire that is out
+            for (int i = 0; ctx.FireBurning && secondaryFireSlots != null && i < secondaryFireSlots.Length; i++)
             {
                 if (secondaryFireSlots[i] != null && secondaryFireSlots[i].IsAvailable)
                 {
@@ -317,7 +318,7 @@ namespace EscapeFire.Scenario
 
                 case Directive.TriggerBlackout:
                     if (_blackout == null || !_blackout.Trigger()) return false;
-                    Mentor("Mất điện chiếu sáng! Chỉ còn đèn khẩn cấp. Hãy tìm biển EXIT màu xanh và lần theo mép tường.");
+                    Mentor(GameSession.Mode == TrainingMode.Exam ? "Mất điện chiếu sáng! Chỉ còn đèn khẩn cấp." : "Mất điện chiếu sáng! Chỉ còn đèn khẩn cấp. Hãy tìm biển EXIT màu xanh và lần theo mép tường.");
                     return true;
 
                 case Directive.TriggerExtinguisherLowPressure:

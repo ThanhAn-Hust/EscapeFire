@@ -47,7 +47,7 @@ namespace EscapeFire.Tests.PlayMode.XR
         public IEnumerator Tier2_NeverBlocksTheStairwellTheLearnerIsIn()
         {
             // the learner is already on the landing of stairwell A — blocking A would trap them
-            yield return Setup(TrainingMode.Exam, new Vector3(0.6f, 0f, -14.3f), 180f);
+            yield return Setup(TrainingMode.Exam, new Vector3(0.6f, 0f, -14.6f), 180f);
             Give("[{\"piece\":\"DEVICE_FAULT\",\"params\":{\"device\":\"co2_pin_jam\"}}]", "R04_PASS");
             Give("[{\"piece\":\"LIGHTS_OFF\",\"params\":{\"zone\":\"stairwell_a\"}}]");
             Assert.AreEqual("learner_inside_route", Give("[{\"piece\":\"BLOCK_ROUTE\",\"params\":{\"route\":\"stairwell_a\"}}]"));
@@ -78,25 +78,22 @@ namespace EscapeFire.Tests.PlayMode.XR
 
                 // stairwell B: door on the east wall of the corridor, flights go east
                 var doorB = Door("StairwellB", "FireDoor_F3");
-                yield return StickWalk(new Vector3(1.6f, 0f, -11.2f), new Vector3(2.2f, 0f, -10.5f));
+                yield return StickWalk(new Vector3(7.4f, 0f, -11.2f), new Vector3(8.2f, 0f, -10.5f));
                 Body(90f);
                 yield return PushBar(doorB);
                 Shot("v4_02_stairwell_b_open");
                 Assert.IsTrue(doorB.IsOpen, "the other stairwell opens");
-                Vector3 B(float x, float z) => new Vector3(3f + z, 0f, -10.5f - x); // stairwell B local -> world
-                yield return StickWalk(B(0f, 0.7f), B(-0.65f, 1.2f), B(-0.65f, 4.2f), B(0f, 4.75f), B(0.65f, 4.2f), B(0.65f, 1.2f), B(0f, 0.6f),
-                                       B(-0.65f, 1.2f), B(-0.65f, 4.2f), B(0f, 4.75f), B(0.65f, 4.2f), B(0.65f, 1.2f), B(0.6f, 0.7f));
+                Vector3 B(float x, float z) => new Vector3(9f + z, 0f, -10.5f - x); // stairwell B local -> world
+                yield return StickWalk(StairsDown(B));
                 Assert.AreEqual(-8f, Xr.Origin.transform.position.y, 0.35f, "walked down stairwell B");
                 var exit = Door("StairwellB", "ExitDoor_Ground");
                 yield return PushBar(exit);
                 Assert.IsTrue(exit.IsOpen, "ground exit of B");
-                yield return StickWalk(B(2.4f, 0.7f), new Vector3(3.7f, 0f, -20f), new Vector3(-7f, 0f, -22.5f));
+                yield return StickWalk(B(2.4f, 0.7f), new Vector3(9.7f, 0f, -14.5f), new Vector3(9.0f, 0f, -22.8f), new Vector3(1f, 0f, -23f), new Vector3(-7f, 0f, -22.5f));
                 Shot("v4_03_out_by_stairwell_b");
                 var ap = AssemblyPoint.Instance;
                 Assert.IsTrue(ap.Arrived, "at the assembly point");
-                yield return StickWalk(new Vector3(-7f, 0f, -23.5f));
-                Body(180f);
-                yield return PressReport(ap.Expected == AssemblyPoint.Report.StillInsideStairwell ? "Report_Stairwell" : "Report_CorridorLift");
+                yield return TalkToCommander();
                 Assert.AreEqual(ScenarioPhase.Phase4_CompletedWin, LabProgressiveScenarioController.Instance.CurrentPhase);
             }
             finally

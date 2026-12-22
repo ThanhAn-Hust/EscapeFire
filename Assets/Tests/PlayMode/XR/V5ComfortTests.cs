@@ -15,7 +15,8 @@ using EscapeFire.UI;
 namespace EscapeFire.Tests.PlayMode.XR
 {
     /// <summary>
-    /// V5.5 — VR comfort: every scene's rig has the tunnelling vignette while moving and snap (not smooth) turning;
+    /// V5.5 — VR comfort: every scene's rig has snap (not smooth) turning and no black tunnel while moving (turned off
+    /// after the headset playtest of 16/12);
     /// walking down the stairs does not jolt the head; the right stick turns in fixed steps; the menu's "confirm height"
     /// button, pressed by the fingertip while standing, calibrates the crouch threshold to this learner.
     /// </summary>
@@ -25,7 +26,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             { SceneNames.MAIN_MENU, SceneNames.LESSON, SceneNames.LAB, SceneNames.AAR, SceneNames.GENERATED };
 
         [UnityTest, Timeout(300000)]
-        public IEnumerator EveryScene_Rig_VignetteAndSnapTurn()
+        public IEnumerator EveryScene_Rig_NoVignette_SnapTurn()
         {
             Application.targetFrameRate = 72;
             var report = new List<string>();
@@ -41,8 +42,7 @@ namespace EscapeFire.Tests.PlayMode.XR
                 Assert.IsNotNull(origin, scene + ": XR rig");
                 var vignette = origin.GetComponentInChildren<TunnelingVignetteController>(true);
                 Assert.IsNotNull(vignette, scene + ": tunnelling vignette");
-                Assert.That(vignette.locomotionVignetteProviders.Any(p => p.enabled && p.locomotionProvider != null),
-                    scene + ": the vignette follows the movement providers");
+                Assert.AreEqual(MovementVignette.On, vignette.isActiveAndEnabled, scene + ": the vignette is off");
                 var snap = origin.GetComponentInChildren<SnapTurnProvider>(true);
                 Assert.IsNotNull(snap, scene + ": snap turn");
                 Assert.IsTrue(snap.isActiveAndEnabled, scene + ": snap turn on");
@@ -53,7 +53,7 @@ namespace EscapeFire.Tests.PlayMode.XR
                     var prop = m.GetType().GetProperty("smoothTurnEnabled");
                     Assert.IsFalse((bool)prop.GetValue(m), scene + ": smooth turning off (motion sickness) on " + m.name);
                 }
-                report.Add($"{scene}: vignette providers {vignette.locomotionVignetteProviders.Count}, snap {snap.turnAmount}°");
+                report.Add($"{scene}: vignette on {vignette.isActiveAndEnabled}, snap {snap.turnAmount}°");
             }
             Debug.Log("[Comfort] " + string.Join("; ", report));
         }
@@ -66,12 +66,12 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return PushBar(Door("StairwellA", "FireDoor_F3"));
             Body(180f);
             Vector3 W(float x, float z) => new Vector3(-x, 0f, -13.2f - z);
-            yield return StickWalk(W(0f, 0.7f), W(-0.65f, 1.2f));
+            yield return StickWalk(W(0f, 0.7f), W(-0.65f, 2.3f));
 
             // down the first flight, sampling the head height every frame
             var dy = new List<float>();
             float startY = Xr.Camera.transform.position.y, last = startY;
-            Vector3 target = W(-0.65f, 4.2f);
+            Vector3 target = W(-0.65f, 5.7f);
             for (float t = 0f; ; t += Time.deltaTime)
             {
                 Vector3 d = target - Xr.Camera.transform.position; d.y = 0f;
@@ -133,7 +133,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             Vector3 face = button.GetComponent<Collider>().ClosestPoint(button.transform.position - into * 0.2f);
             Quaternion rot = Quaternion.LookRotation(into, Vector3.up);
             Xr.SetHand(Hand.Right, face - into * 0.25f, rot);
-            yield return Xr.Wait(0.05f);
+            yield return Xr.Wait(0.4f);
             var tip = PokeTip(Hand.Right);
             Vector3 tipOffset = tip != null ? tip.position - Xr.HandPosition(Hand.Right) : Vector3.zero;
             int presses = button.Presses;

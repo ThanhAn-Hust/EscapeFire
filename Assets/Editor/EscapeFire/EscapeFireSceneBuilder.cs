@@ -400,7 +400,7 @@ namespace EscapeFire.EditorTools
             }
         }
 
-        private static RectTransform CreateWorldCanvas(string name, Vector3 position, Vector2 size)
+        internal static RectTransform CreateWorldCanvas(string name, Vector3 position, Vector2 size)
         {
             var go = new GameObject(name, typeof(Canvas), typeof(CanvasScaler), typeof(TrackedDeviceGraphicRaycaster));
             var canvas = go.GetComponent<Canvas>();
@@ -421,7 +421,7 @@ namespace EscapeFire.EditorTools
             return rt;
         }
 
-        private static TextMeshProUGUI CreateText(RectTransform parent, string name, string text, float size,
+        internal static TextMeshProUGUI CreateText(RectTransform parent, string name, string text, float size,
             Vector2 pos, Vector2 dims, TextAlignmentOptions align = TextAlignmentOptions.Center)
         {
             var go = new GameObject(name, typeof(TextMeshProUGUI));
@@ -461,7 +461,7 @@ namespace EscapeFire.EditorTools
             return rt;
         }
 
-        private static Button CreateButton(RectTransform parent, string label, Vector2 pos, UnityAction onClick,
+        internal static Button CreateButton(RectTransform parent, string label, Vector2 pos, UnityAction onClick,
             float width = 700f, Color? color = null)
         {
             var go = new GameObject($"Button_{label}", typeof(Image), typeof(Button));

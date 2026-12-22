@@ -8,11 +8,14 @@ using EscapeFire.Interactions;
 namespace EscapeFire.NPC
 {
     /// <summary>
-    /// An unconscious victim moved with the Rautek drag (plan Phần B.1-11): get down at the head end, slide BOTH hands
+    /// An unconscious victim dragged backwards by the armpits (plan Phần B.1-11): get down at the head end, slide BOTH hands
     /// under the armpits and grip; the upper body comes up only as high as the hands lift it, the heels drag on the
     /// floor, and the body trails behind the rescuer like a trailer as they walk backwards. One hand is not enough
     /// (too heavy); letting go lowers the body; pulling away too fast loses the grip. Lifting the head high (carrying
     /// upright in smoke) gets a reminder. Safe once heels and chest are inside the protected stairwell.
+    /// He is not left there: put down, the rescuer checks that he breathes (face or hand close to his face), then takes
+    /// him by the shoulder or hip and rolls him onto his side (recovery position). Meanwhile a stretcher team is on its
+    /// way up (<see cref="StretcherTeam"/>) and carries him down to the ambulance.
     /// Rig: this transform = heels on the floor, yaw = heels → head; <see cref="tiltPivot"/> rotates about its local X.
     /// </summary>
     public class VictimBody : MonoBehaviour
@@ -41,6 +44,14 @@ namespace EscapeFire.NPC
         private bool _oneHandHint, _headHint, _tooFastHint;
 
         public bool IsDragged => _a != null;
+        /// <summary>A hand is on him: dragging, or rolling him onto his side.</summary>
+        public bool IsHandled => _a != null || _rollHand != null;
+        /// <summary>The rescuer has checked that he breathes.</summary>
+        public bool BreathingChecked { get; private set; }
+        /// <summary>Lies on his side (recovery position).</summary>
+        public bool OnHisSide { get; private set; }
+        /// <summary>The stretcher team has him: he is no longer inside waiting for help.</summary>
+        public bool WithRescuers { get; private set; }
         public bool IsSafe { get; private set; }
         public float DragDistance { get; private set; }
         public float MaxHeadHeight { get; private set; }
@@ -106,13 +117,96 @@ namespace EscapeFire.NPC
             foreach (var i in FindObjectsByType<NearFarInteractor>(FindObjectsSortMode.None))
                 if (i.isActiveAndEnabled) _hands.Add(i);
 
+            if (WithRescuers) { UpdateRoll(); return; }
+            if (IsSafe && !IsDragged) Care();
             if (IsDragged) Drag();
             else TryTakeHold();
 
             if (!IsDragged) _tilt = Mathf.MoveTowards(_tilt, 0f, 60f * Time.deltaTime);
-            tiltPivot.localRotation = Quaternion.Euler(-_tilt, 0f, 0f);
+            UpdateRoll();
 
             CheckSafe();
+        }
+
+        // ------------------------------------------------------------------ after the drag: breathing, recovery position
+
+        [SerializeField] private float bodyHalfWidth = 0.2f;
+        private float _roll, _rollGoal, _breathSeconds, _nextBreath;
+        private int _rollSide = 1;
+        private XRBaseInputInteractor _rollHand;
+        private Vector3 _rollFrom;
+
+        /// <summary>His shoulder (or hip) on one side: what a hand takes hold of to roll him.</summary>
+        public Vector3 RollPoint(bool left, bool hip = false) =>
+            tiltPivot.position + transform.rotation * new Vector3(left ? bodyHalfWidth : -bodyHalfWidth, lyingLift + 0.03f, hip ? 0.92f : armpitLength - 0.02f);
+
+        private void UpdateRoll()
+        {
+            _roll = Mathf.MoveTowards(_roll, _rollGoal, 150f * Time.deltaTime);
+            // rolled up on the edge of the shoulder: the middle of the body is higher than when lying flat
+            tiltPivot.localPosition = Vector3.up * (0.1f * Mathf.Sin(Mathf.Abs(_roll) * Mathf.Deg2Rad));
+            tiltPivot.localRotation = Quaternion.Euler(-_tilt, 0f, 0f) * Quaternion.Euler(0f, 0f, _roll);
+        }
+
+        private void Care()
+        {
+            if (!BreathingChecked)
+            {
+                bool close = _head != null && Vector3.Distance(_head.position, HeadPoint) < 0.8f;
+                foreach (var h in _hands)
+                {
+                    if (Vector3.Distance(h.transform.position, HeadPoint) > 0.25f && Vector3.Distance(h.transform.position, ChestPoint) > 0.2f) continue;
+                    close = true;
+                    if (Time.time >= _nextBreath) { _nextBreath = Time.time + 1.6f; HandHaptics.Pulse(h, 0.18f, 0.35f); } // feels him breathe
+                }
+                _breathSeconds = close ? _breathSeconds + Time.deltaTime : 0f;
+                if (_breathSeconds < 2f) return;
+                BreathingChecked = true;
+                Say($"{victimName} còn thở.");
+                return;
+            }
+            if (OnHisSide) return;
+            if (_rollHand == null)
+            {
+                foreach (var h in _hands)
+                {
+                    if (h.hasSelection || !h.selectInput.ReadIsPerformed()) continue;
+                    foreach (bool left in new[] { true, false })
+                        foreach (bool hip in new[] { false, true })
+                            if (_rollHand == null && Vector3.Distance(h.transform.position, RollPoint(left, hip)) < 0.24f) _rollHand = h;
+                }
+                if (_rollHand == null) return;
+                _rollFrom = _rollHand.transform.position;
+                HandHaptics.Pulse(_rollHand, 0.35f, 0.12f);
+                return;
+            }
+            if (!_rollHand.selectInput.ReadIsPerformed()) { _rollHand = null; _rollGoal = 0f; return; } // let go half way: he rolls back
+            // the shoulder comes up and over towards the puller: 30 cm across his body puts him on his side
+            float across = Vector3.Dot(_rollHand.transform.position - _rollFrom, transform.right);
+            _rollSide = across >= 0f ? 1 : -1;
+            _rollGoal = -Mathf.Clamp(across / 0.3f, -1f, 1f) * 80f;
+            if (Mathf.Abs(_roll) < 58f) return;
+            _rollHand = null;
+            _rollGoal = -_rollSide * 80f;
+            OnHisSide = true;
+            // lying on his back his own left is on the +x side of the body
+            if (Limbs != null) Limbs.RecoveryPosition(_rollSide > 0);
+            Say($"Tốt! {victimName} nằm nghiêng, đường thở thông." + (HelpIsComing ? " Đội cứu hộ đang mang cáng lên." : ""));
+        }
+
+        /// <summary>Nobody carries a stretcher up unless 114 was called.</summary>
+        private static bool HelpIsComing => EscapeFire.Scenario.Call114Dialogue.Instance == null || EscapeFire.Scenario.Call114Dialogue.Instance.IsComplete;
+
+        /// <summary>The stretcher team takes over; from now on they move him.</summary>
+        public void HandOver()
+        {
+            if (WithRescuers) return;
+            _a = _b = null;
+            _rollHand = null;
+            WithRescuers = true;
+            _tilt = 0f;
+            _rollGoal = 0f;
+            if (Limbs != null) Limbs.Straighten();
         }
 
         private void TryTakeHold()
@@ -133,9 +227,10 @@ namespace EscapeFire.NPC
                 if (!_oneHandHint && Time.time - _oneHandSince > 0.5f)
                 {
                     _oneHandHint = true;
-                    Say(!low
+                    Say(EscapeFire.Core.GameSession.Mode == EscapeFire.Core.TrainingMode.Exam ? $"{victimName} bất tỉnh và rất nặng." // what is the matter, not how to do it
+                        : !low
                         ? $"Ngồi thấp xuống phía đầu {victimName} rồi mới luồn tay dưới nách."
-                        : $"{victimName} bất tỉnh và rất nặng: luồn CẢ HAI tay dưới nách, nắm cẳng tay rồi kéo lùi (Rautek).");
+                        : $"{victimName} bất tỉnh và rất nặng: luồn CẢ HAI tay dưới nách, rồi kéo lùi.");
                 }
                 return;
             }
@@ -146,7 +241,7 @@ namespace EscapeFire.NPC
             _tiltVel = _yVel = 0f;
             HandHaptics.Pulse(_a, 0.5f, 0.15f); // the weight comes onto both hands
             HandHaptics.Pulse(_b, 0.5f, 0.15f);
-            Say($"Đã đỡ {victimName} (Rautek). Kéo lùi chậm, giữ đầu bạn ấy thấp, đi vào buồng thang bộ.");
+            if (!IsSafe) Say(EscapeFire.Core.GameSession.Mode == EscapeFire.Core.TrainingMode.Exam ? $"Đã đỡ {victimName}." : $"Đã đỡ {victimName}. Kéo lùi chậm, giữ đầu bạn ấy thấp, đi vào buồng thang bộ.");
         }
 
         private void Drag()
@@ -223,7 +318,7 @@ namespace EscapeFire.NPC
 
             float headH = HeadPoint.y - transform.position.y;
             MaxHeadHeight = Mathf.Max(MaxHeadHeight, headH);
-            if (headH > 1.25f && !_headHint)
+            if (headH > 1.25f && !_headHint && EscapeFire.Core.GameSession.Mode == EscapeFire.Core.TrainingMode.Guided)
             {
                 _headHint = true;
                 Say($"Giữ đầu {victimName} thấp — khói và khí nóng ở trên cao. Kéo lê sát sàn, đừng bế đứng.");
@@ -278,7 +373,7 @@ namespace EscapeFire.NPC
             if (!safeZone.Contains(Heels + Vector3.up * 0.1f) || !safeZone.Contains(new Vector3(ChestPoint.x, Heels.y + 0.1f, ChestPoint.z))) return;
             IsSafe = true;
             EventBus<VictimSafeEvent>.Publish(new VictimSafeEvent());
-            Say($"{victimName} đã ở trong buồng thang bộ (khu vực được bảo vệ). Nhớ báo vị trí cho đội trưởng ở điểm tập kết.");
+            Say($"{victimName} đã vào buồng thang an toàn.");
         }
 
         private static void Say(string m) => EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent(m));

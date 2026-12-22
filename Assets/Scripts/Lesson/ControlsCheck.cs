@@ -17,6 +17,7 @@ namespace EscapeFire.Lesson
         [SerializeField] private float circleRadius = 0.45f;
 
         private Transform _head, _origin;
+        private GameObject _buttonLabel;
         private int _step;
         private float _lowFor;
 
@@ -35,23 +36,42 @@ namespace EscapeFire.Lesson
             {
                 string[] tasks =
                 {
-                    "Bóp nút HÔNG tay cầm (ngón giữa) để nắm khối hộp vàng, nhấc nó lên.",
+                    "Chĩa tia vào khối hộp vàng tới khi tia chuyển VÀNG, giữ nút HÔNG (ngón giữa) để cầm, nhấc nó lên.",
                     "Chạm đầu NGÓN TRỎ vào nút xanh trên bàn (không cần bóp nút nào).",
                     "Khom người hoặc ngồi xuống thật thấp (đầu thấp hơn mặt bàn) trong 1 giây.",
                     "Gạt cần analog TRÁI để đi tới vòng tròn xanh trên sàn.",
                 };
                 var sb = new System.Text.StringBuilder();
-                for (int i = 0; i < tasks.Length; i++)
-                    sb.Append(i < _step ? "<color=#7CFC9A>✓ " : i == _step ? "<color=#FFFFFF>→ " : "<color=#8C96A0>  ")
-                      .Append(i + 1).Append(". ").Append(tasks[i]).Append("</color>\n");
+                // one task at a time: the next one shows up when this one is done
+                if (_step < tasks.Length) sb.Append("<b>Bước ").Append(_step + 1).Append('/').Append(tasks.Length).Append("</b>\n").Append(tasks[_step]).Append('\n');
                 return sb.ToString();
             }
         }
 
-        public string Feedback => _step < 4 ? $"Làm quen tay cầm: {_step}/4" : "";
+        public string Feedback => "";
+
+        private void Start()
+        {
+            if (button != null && button.transform.parent != null)
+            {
+                var label = button.transform.parent.Find(button.name + "_Label");
+                if (label != null) _buttonLabel = label.gameObject;
+            }
+            Reveal();
+        }
+
+        /// <summary>The button and the circle appear when their task comes up.</summary>
+        private void Reveal()
+        {
+            bool press = _step >= 1, walk = _step >= 3;
+            if (button != null && button.gameObject.activeSelf != press) button.gameObject.SetActive(press);
+            if (_buttonLabel != null && _buttonLabel.activeSelf != press) _buttonLabel.SetActive(press);
+            if (circle != null && circle.gameObject.activeSelf != walk) circle.gameObject.SetActive(walk);
+        }
 
         private void Update()
         {
+            Reveal();
             if (_head == null)
             {
                 var o = FindFirstObjectByType<XROrigin>();

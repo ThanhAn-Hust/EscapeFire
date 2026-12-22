@@ -67,7 +67,7 @@ namespace EscapeFire.Interactions
                 var origin = FindFirstObjectByType<XROrigin>();
                 if (origin != null && origin.Camera != null) _head = origin.Camera.transform;
             }
-            bool pushed = BarPushed() || BodyPushed();
+            bool pushed = BarPushed() || BodyPushed() || Time.time < _openedByOthersUntil;
             if (Locked)
             {
                 if (pushed && Time.time - _lockedHintAt > 4f && _lockedMessage.Length > 0)
@@ -90,6 +90,14 @@ namespace EscapeFire.Interactions
             if (IsOpen) OpenSeconds += Time.deltaTime;
             if (leaf != null) leaf.localRotation = _leafRest * Quaternion.AngleAxis(_angle * openSign, Vector3.up);
             if (blocker != null) blocker.enabled = _angle < 30f;
+        }
+
+        private float _openedByOthersUntil = -100f;
+
+        /// <summary>Somebody else (a colleague, the rescue team) pushes the door open and passes through.</summary>
+        public void OpenFor(float seconds)
+        {
+            if (!Locked) _openedByOthersUntil = Time.time + seconds;
         }
 
         public void ApplyPhysicalPush(Vector3 handPos, Vector3 targetPos)

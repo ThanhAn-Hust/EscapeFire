@@ -12,10 +12,11 @@ namespace EscapeFire.NPC
     /// - Before the fire both NPCs stay put (working at their desks).
     /// - Minh: when the fire erupts he panics, knocks his chair over and runs along the floor to the exit, then leaves.
     /// - Both flinch the moment the server explodes (forearms over the head, knees bent) instead of standing still.
-    /// - Hoa: overcome by smoke (conscious but weak, NOT unconscious: the unconscious victim is Nam, Rautek drag):
+    /// - Hoa: overcome by smoke (conscious but weak, NOT unconscious: the unconscious victim is Nam, who is dragged):
     ///   she coughs with a hand over her mouth, then sinks down and sits slumped on the floor. Helped up under the arm
-    ///   she gets up slowly and walks bent low, slowly, only where the supporting hand leads. Let go and she sits down
-    ///   again and waits. Outside the lab another person can take her over (<see cref="HandOverTo"/>: Minh leads her
+    ///   she gets up in stages (one knee, a breath, then on her feet) and never walks normally again: bent over, knees
+    ///   giving way, one leg dragging, she goes only where the supporting hand leads and stumbles now and then. Let go
+    ///   and she sits down again and waits. Outside the lab another person can take her over (<see cref="HandOverTo"/>: Minh leads her
     ///   down the stairs), so she is never just left behind.
     /// Legs/arms move with <see cref="ProceduralWalk"/> (no walk clips in the project).
     /// Movement is purely horizontal so NPCs never float or sink; the root pivot must be at the feet.
@@ -44,7 +45,7 @@ namespace EscapeFire.NPC
         [SerializeField] private Transform escortTarget;
         [SerializeField] private float escortDistance = 1.1f;
 
-        private enum State { Idle, Waiting, Moving, Fainted, StandingUp, Following, Gone }
+        private enum State { Idle, Waiting, Moving, Fainted, OnOneKnee, StandingUp, Following, Gone }
         private ProceduralWalk _walk;
         private NpcBodyPose _pose;
         private Transform _handoverDoor;
@@ -59,10 +60,15 @@ namespace EscapeFire.NPC
         public NPCRole Role => role;
         public bool IsRescued { get; private set; }
         public bool IsFainted { get; private set; }
+        /// <summary>Being helped up: not on her feet yet.</summary>
+        public bool IsRising => _state == State.OnOneKnee || _state == State.StandingUp;
+        /// <summary>Out of danger: led down the stairs by somebody, or brought to the yard by the learner.</summary>
+        public bool IsOut => IsRescued && (!gameObject.activeInHierarchy || transform.position.y < -6f);
 
         private void Awake()
         {
             if (visualRoot == null) visualRoot = transform;
+            NpcGround.Snap(transform, visualRoot); // before anything remembers the standing height
             _standingRotation = visualRoot.localRotation;
             _standingLocalPosition = visualRoot.localPosition;
             _walk = GetComponent<ProceduralWalk>();
@@ -144,8 +150,16 @@ namespace EscapeFire.NPC
                     if (_timer <= 0f) TriggerEmergencyReaction();
                     break;
 
+                case State.OnOneKnee:
+                    if (_pose.Blending) { _timer = 0.7f; break; } // catches her breath on one knee
+                    _timer -= Time.deltaTime;
+                    if (_timer > 0f) break;
+                    _state = State.StandingUp;
+                    _pose.Set(BodyPose.WeakStand, 1.5f);
+                    break;
+
                 case State.StandingUp:
-                    if (!_pose.Blending) { _state = State.Following; _walk.Hunch = 0.85f; }
+                    if (!_pose.Blending) _state = State.Following;
                     break;
 
                 case State.Moving:
@@ -188,9 +202,41 @@ namespace EscapeFire.NPC
         private void StandUp()
         {
             _seated = false;
-            _state = State.StandingUp;
-            _pose.Set(BodyPose.None, 1.3f); // gets up slowly
+            _state = State.OnOneKnee;
+            _walk.Hunch = 0f;
+            _walk.Weak = 1f;
+            _escortSpeed = 0f;
+            _nextStumble = 4f;
+            _pose.Set(BodyPose.OneKnee, 1.2f); // one knee first; she cannot simply stand up
         }
+
+        private float _nextStumble, _stumbling;
+        private bool _toldToWait;
+
+        /// <summary>Every few metres her knees give way: she stops, sags, coughs, and goes on.</summary>
+        private bool Stumbles(float walked)
+        {
+            if (_stumbling > 0f)
+            {
+                _stumbling -= Time.deltaTime;
+                _walk.Weak = 1f + 0.5f * Mathf.Sin(Mathf.Clamp01(_stumbling / StumbleSeconds) * Mathf.PI);
+                if (_stumbling <= 0f) _walk.Weak = 1f;
+                return true;
+            }
+            _nextStumble -= walked;
+            if (_nextStumble > 0f) return false;
+            _nextStumble = Random.Range(4.5f, 6.5f);
+            _stumbling = StumbleSeconds;
+            _escortSpeed = 0f;
+            if (_heldByHand && escortTarget != null && !_toldToWait)
+            {
+                _toldToWait = true;
+                EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent("Hoa khuỵu chân. Dừng lại chờ bạn ấy một chút."));
+            }
+            return true;
+        }
+
+        private const float StumbleSeconds = 1.0f;
 
         /// <summary>
         /// Someone else (Minh) takes over: Hoa gets up and goes with <paramref name="helper"/> to
@@ -200,11 +246,37 @@ namespace EscapeFire.NPC
         {
             if (role != NPCRole.HoaFaint || !IsRescued || _state == State.Gone) return;
             escortTarget = helper;
-            escortDistance = 0.7f;
             _heldByHand = false;
             _handoverDoor = stairsDoor;
             StandUp();
+            _walk.LeftHold = new ArmHold(-10f, -88f, -35f); // her arm goes over the helper's shoulders
         }
+
+        /// <summary>The helper has taken her through the stairs door.</summary>
+        public void LeaveFloor()
+        {
+            _state = State.Gone;
+            EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent("Minh đang dìu Hoa xuống thang bộ B."));
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>On the helper's right, hip to hip, going where the helper goes.</summary>
+        private void LeanOnHelper()
+        {
+            Vector3 beside = escortTarget.position + escortTarget.right * 0.44f - escortTarget.forward * 0.04f;
+            Vector3 to = beside - transform.position;
+            to.y = 0f;
+            Vector3 before = transform.position;
+            transform.position = Vector3.MoveTowards(transform.position, transform.position + to, 1.1f * Time.deltaTime);
+            SnapToGround();
+            Vector3 walked = transform.position - before;
+            walked.y = 0f;
+            Stumbles(walked.magnitude);
+            transform.rotation = Quaternion.Slerp(transform.rotation, escortTarget.rotation, 6f * Time.deltaTime);
+        }
+
+        /// <summary>The helper waits while she is getting up or her knees give way.</summary>
+        public bool NeedsAMoment => IsRising || _stumbling > 0f;
 
         /// <summary>True while Hoa, already helped, sits waiting for someone to lead her on.</summary>
         public bool WaitingForHelp => role == NPCRole.HoaFaint && IsRescued && _seated && gameObject.activeInHierarchy;
@@ -215,19 +287,13 @@ namespace EscapeFire.NPC
             {
                 if (!_heldByHand) { StartMoving(walkSpeed); return; }
                 // let go: too weak to go on alone, she sits down again and waits for someone to lead her
-                if (!_seated) { _seated = true; _pose.Set(BodyPose.SitSlumped, 1.0f); }
+                if (!_seated) { _seated = true; _pose.Set(BodyPose.SitSlumped, 1.5f); }
                 return;
             }
             if (_seated) { StandUp(); return; } // taken by the arm again
-            if (_handoverDoor != null && HorizontalDistance(transform.position, _handoverDoor.position) < 1.3f) // right behind the helper at the door
-            {
-                _state = State.Gone;
-                EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent("Minh đang dìu Hoa xuống thang bộ B."));
-                gameObject.SetActive(false);
-                return;
-            }
+            if (_handoverDoor != null) { LeanOnHelper(); return; }
             // Led by a non-hand target (logic tests): walk out on her own once at the open exit.
-            if (!_heldByHand && _handoverDoor == null)
+            if (!_heldByHand)
             {
                 if (_exitDoor == null) _exitDoor = FindFirstObjectByType<EscapeFire.Interactions.ExitDoor>();
                 bool doorOpen = _exitDoor == null || _exitDoor.IsOpen;
@@ -241,15 +307,18 @@ namespace EscapeFire.NPC
             target.y = transform.position.y;
             Vector3 toTarget = target - transform.position;
             float dist = toTarget.magnitude;
+            // her knees never give way while she is already behind the hand: that would tear her off without a fault of the learner
+            if (_heldByHand && (_stumbling > 0f || dist < escortDistance + 0.3f) && Stumbles(0f)) return;
             if (dist > escortDistance)
             {
-                // weak: slow, bent low, never faster than a supported shuffle
-                float speed = _heldByHand || _handoverDoor != null ? weakWalkSpeed : Mathf.Lerp(walkSpeed, walkSpeed * 1.6f, Mathf.Clamp01((dist - escortDistance) / 2f));
+                // weak: slow, bent low, never faster than a supported shuffle (a little quicker to close a gap)
+                float speed = _heldByHand ? Mathf.Lerp(weakWalkSpeed, weakWalkSpeed * 1.35f, Mathf.InverseLerp(0.3f, 0.8f, dist - escortDistance)) : Mathf.Lerp(walkSpeed, walkSpeed * 1.6f, Mathf.Clamp01((dist - escortDistance) / 2f));
                 // smooth start / stop: she speeds up and slows down instead of jumping with the hand, and eases in over
                 // the last 30 cm before the supporting hand
                 speed *= Mathf.Clamp01((dist - escortDistance) / 0.3f + 0.15f);
                 _escortSpeed = Mathf.MoveTowards(_escortSpeed, speed, EscortAcceleration * Time.deltaTime);
                 transform.position = Vector3.MoveTowards(transform.position, target - toTarget / dist * escortDistance, _escortSpeed * Time.deltaTime);
+                _nextStumble -= _escortSpeed * Time.deltaTime;
                 SnapToGround();
             }
             if (dist > 0.05f)
@@ -285,7 +354,7 @@ namespace EscapeFire.NPC
                 _state = State.Gone;
                 // V5.2: say where she went (she reappears with the group at the assembly point)
                 if (role == NPCRole.HoaFaint && IsRescued)
-                    EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent("Hoa đã ra khỏi phòng và tự đi tiếp xuống cầu thang bộ cùng mọi người."));
+                    EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent("Hoa đã ra khỏi phòng, được mọi người dìu xuống cầu thang bộ."));
                 gameObject.SetActive(false); // left the room through the door
                 return;
             }

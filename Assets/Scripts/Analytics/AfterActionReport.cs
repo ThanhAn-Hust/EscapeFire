@@ -34,6 +34,8 @@ namespace EscapeFire.Analytics
         public int Call114AskBacks;
         public bool VictimPresent;
         public bool VictimSafe;
+        /// <summary>Breathing checked and turned on his side while waiting for the stretcher (told, not scored).</summary>
+        public bool VictimCared;
         public bool PanicNpcPresent;
         public bool PanicNpcStopped;
         public bool ElevatorUsed;
@@ -142,7 +144,7 @@ namespace EscapeFire.Analytics
                        + (f.VictimPresent ? (f.VictimSafe ? 4 : 0) : (f.NpcRescued ? 4 : 0))
                        + (f.PanicNpcPresent ? (f.PanicNpcStopped ? 3 : 0) : (f.NpcRescued ? 3 : 0));
             var rescueNotes = new List<string> { !f.NpcRescued ? "chưa hỗ trợ Hoa" : hoa == 8 ? "dìu Hoa ra khỏi vùng khói" : "đỡ Hoa dậy nhưng chưa đưa ra ngoài" };
-            if (f.VictimPresent) rescueNotes.Add(f.VictimSafe ? "kéo nạn nhân bất tỉnh vào buồng thang (Rautek)" : "bỏ lại nạn nhân bất tỉnh ở hành lang");
+            if (f.VictimPresent) rescueNotes.Add(f.VictimSafe ? "kéo nạn nhân bất tỉnh vào buồng thang" + (f.VictimCared ? ", kiểm tra thở và đặt nằm nghiêng" : "") : "bỏ lại nạn nhân bất tỉnh ở hành lang");
             if (f.PanicNpcPresent) rescueNotes.Add(f.PanicNpcStopped ? "ngăn Minh đi thang máy" : "để Minh vào thang máy");
             items.Add(Item("rescue", "Cứu nạn", rescue, 15, Capitalize(string.Join(", ", rescueNotes))));
 

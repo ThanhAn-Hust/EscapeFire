@@ -52,6 +52,8 @@ namespace EscapeFire.Player
         private Vector3 _filteredTarget;
         private Quaternion _targetRot;
         private float _nextWallHaptic = -100f;
+        private float _lastContact = -100f;
+        private const float ContactSpeed = 1.2f;
 
         private NearFarInteractor _interactor;
         private XRGrabInteractable _heldGrab;
@@ -175,12 +177,15 @@ namespace EscapeFire.Player
             }
             else
             {
-                _rb.linearVelocity = PhysicsHandMath.StepLinearPD(_rb.position, _rb.linearVelocity, _filteredTarget, Time.fixedDeltaTime, _params);
-                _rb.angularVelocity = PhysicsHandMath.StepAngularPD(_rb.rotation, _rb.angularVelocity, _targetRot, Time.fixedDeltaTime, _params);
+                // touching something: press on it gently instead of ramming it at full follow speed
+                bool touching = Time.fixedTime - _lastContact < 0.05f;
+                _rb.linearVelocity = PhysicsHandMath.FollowVelocity(_rb.position, _filteredTarget, Time.fixedDeltaTime, touching ? ContactSpeed : _params.MaxLinearSpeed);
+                _rb.angularVelocity = PhysicsHandMath.FollowAngularVelocity(_rb.rotation, _targetRot, Time.fixedDeltaTime, _params.MaxAngularSpeed);
             }
 
             float alpha = PhysicsHandMath.GhostAlpha(_rb.position, _rawTarget, _params.GhostShowDistance, _params.GhostFullDistance, _params.GhostMaxAlpha);
-            bool showGhost = alpha > 0.001f;
+            // the ghost says "your real hand is further in": only when something holds the hand back, not when it merely moves
+            bool showGhost = alpha > 0.001f && Time.fixedTime - _lastContact < 0.25f;
             IsGhostVisible = showGhost;
             if (_ghostRenderers != null)
             {
@@ -206,6 +211,7 @@ namespace EscapeFire.Player
         private void HandleCollision(Collision col)
         {
             if (col == null || col.collider == null || _rb == null) return;
+            _lastContact = Time.fixedTime;
             Vector3 pushDir = _rawTarget - _rb.position;
 
             var pushBar = col.collider.GetComponentInParent<PushBarDoor>();

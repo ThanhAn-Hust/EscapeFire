@@ -49,6 +49,8 @@ namespace EscapeFire.Scenario
         /// <summary>Highest hint level each step needed (0 ask … 3 lead), for the debrief.</summary>
         public readonly Dictionary<string, int> HintsUsed = new Dictionary<string, int>();
 
+        private const string SeeArrow = " (vật cần dùng đang sáng mũi tên vàng)";
+
         private static bool Guided => GameSession.Mode == TrainingMode.Guided;
 
         private void Update()
@@ -56,6 +58,13 @@ namespace EscapeFire.Scenario
             var c = LabProgressiveScenarioController.Instance;
             bool emergency = c != null && c.CurrentPhase >= ScenarioPhase.Phase2_ServerExplosionFire && c.CurrentPhase < ScenarioPhase.Phase4_CompletedWin;
             if (!Guided || !emergency) { Clear(); return; }
+            // talking to the commander: no hints or arrows between the two of them
+            if (AssemblyPoint.Instance != null && AssemblyPoint.Instance.Arrived)
+            {
+                if (_current != null) { _current = null; HideCues(); }
+                ViewSubtitle.Instance?.Quiet();
+                return;
+            }
             if (!_built) Build(c);
             if (_head == null && Camera.main != null) _head = Camera.main.transform;
 
@@ -78,7 +87,7 @@ namespace EscapeFire.Scenario
             {
                 _level = level;
                 HintsUsed[_current.Id] = Math.Max(level, HintsUsed.TryGetValue(_current.Id, out var h) ? h : 0);
-                string line = level == 0 ? _current.Ask : level == 1 ? _current.Tell : level == 2 ? _current.Tell + " (vật cần dùng đang sáng mũi tên vàng)" : _current.How;
+                string line = level == 0 ? _current.Ask : level == 1 ? _current.Tell : level == 2 ? _current.Tell + SeeArrow : _current.How;
                 EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent(line));
                 ViewSubtitle.Instance?.Pin(level == 0 ? _current.Ask : _current.Tell);
             }
@@ -118,13 +127,13 @@ namespace EscapeFire.Scenario
 
             Add("alarm", alarm != null ? alarm.transform : null,
                 "Có cháy! Việc ĐẦU TIÊN bạn phải làm là gì?",
-                "Báo động cho mọi người: ấn nút báo cháy màu đỏ cạnh cửa ra vào.",
-                "Đi theo mũi tên tới nút đỏ trên tường, ấn mạnh đầu ngón trỏ vào nút.",
+                "Báo động cho mọi người: kéo cần hộp báo cháy màu đỏ cạnh cửa ra vào xuống.",
+                "Đặt tay vào cần chữ T rồi kéo xuống, hoặc chĩa tia vào hộp đỏ và bóp cò.",
                 () => alarm == null || alarm.IsActivated, () => true);
             Add("call114", radio,
                 "Đã báo động. Ai cần biết tin có cháy ngay bây giờ?",
-                "Gọi 114: cầm bộ đàm trên giá cạnh cửa, đưa sát miệng, giữ nút nói.",
-                "Nói rõ 4 ý: địa chỉ (đọc trên bảng cạnh giá), tầng, cái gì đang cháy, có người mắc kẹt không.",
+                "Gọi 114: cầm bộ đàm trên giá cạnh cửa, giữ nút đỏ bằng tay kia hoặc bóp cò để nói.",
+                "Giữ nút đỏ khi nói, thả ra để nghe 114. Nói rõ 4 ý: địa chỉ, tầng, cái gì đang cháy, có người mắc kẹt không.",
                 () => radio == null || Call114Dialogue.Instance == null || Call114Dialogue.Instance.IsComplete, FightingFire);
             Add("power", breaker != null ? breaker.transform : null,
                 "Tủ server đang cháy — cháy thiết bị điện. Trước khi phun, phải làm gì?",
@@ -168,23 +177,59 @@ namespace EscapeFire.Scenario
                 () => minh == null || !minh.Active || minh.Stopped || minh.Trapped, () => !InLab());
             Add("nam", VictimBody.All.Count > 0 ? VictimBody.All[0].transform : null,
                 "Có người nằm bất tỉnh trước cửa cầu thang A. Đưa bạn ấy đi thế nào?",
-                "Kéo Rautek vào buồng thang: mở cửa, quỳ phía đầu, luồn CẢ HAI tay dưới nách, kéo lùi.",
+                "Kéo bạn ấy vào buồng thang: mở cửa, quỳ phía đầu, luồn CẢ HAI tay dưới nách, kéo lùi.",
                 "Đẩy thanh cửa buồng thang, quỳ ở phía đầu Nam, hai tay bóp cầm dưới nách, lùi chậm vào trong.",
                 () => VictimBody.All.Count == 0 || VictimBody.All[0].IsSafe, () => !InLab());
+            VictimBody nam = VictimBody.All.Count > 0 ? VictimBody.All[0] : null;
+            Add("breath", nam != null ? nam.transform.Find("Tilt/Chest") : null,
+                "Nam đã ở nơi an toàn nhưng vẫn bất tỉnh. Bây giờ cần kiểm tra gì?",
+                "Kiểm tra xem Nam còn thở không: cúi sát mặt bạn ấy, hoặc đặt tay lên ngực.",
+                "Quỳ xuống, đặt bàn tay lên ngực Nam và giữ yên hai giây.",
+                () => nam == null || nam.BreathingChecked || nam.WithRescuers, () => nam != null && nam.IsSafe);
+            Add("side", nam != null ? nam.transform.Find("Tilt/Chest") : null,
+                "Nam còn thở. Đặt bạn ấy nằm thế nào để không bị sặc?",
+                "Đặt Nam nằm nghiêng: nắm vai bên kia của bạn ấy, kéo về phía mình.",
+                "Với tay qua người Nam, bóp nút cầm ở vai bên kia rồi kéo về phía mình.",
+                () => nam == null || nam.OnHisSide || nam.WithRescuers, () => nam != null && nam.IsSafe);
             Add("stairs", stairsA,
                 "Thoát xuống bằng gì: thang máy hay thang bộ?",
                 "Đi thang BỘ xuống tầng 1, bám lan can, theo biển LỐI THOÁT.",
                 "Vào buồng thang A, đi xuống 2 tầng, đẩy thanh cửa thoát hiểm ở tầng 1 ra sân.",
                 () => _head != null && _head.position.y < -5f, () => !InLab());
             Add("report", AssemblyPoint.Instance != null ? AssemblyPoint.Instance.transform : null,
-                "Đã tới điểm tập kết. Người điều phối cần biết điều gì?",
-                "Báo cáo điểm danh: còn ai trong tòa nhà và ở đâu.",
-                "Ấn vào dòng đúng trên bảng báo cáo cạnh người điều phối.",
-                () => AssemblyPoint.Instance == null || AssemblyPoint.Instance.AnswerCorrect, () => _head != null && _head.position.y < -5f);
+                "Đã tới điểm tập kết. Chỉ huy cứu hộ cần biết điều gì?",
+                "Tới gặp chỉ huy cứu hộ, báo còn ai trong tòa nhà và ở đâu.",
+                "Đi tới vòng tròn xanh, chỉ huy sẽ ra hỏi; chạm vào câu trả lời của bạn.",
+                () => AssemblyPoint.Instance == null || AssemblyPoint.Instance.Arrived, () => _head != null && _head.position.y < -5f);
         }
 
-        private void Add(string id, Transform target, string ask, string tell, string how, Func<bool> done, Func<bool> relevant) =>
+        /// <summary>What the eyes get while the voice says the line: pictogram, the question in a few words, the action in a few words.</summary>
+        private static readonly Dictionary<string, (string Icon, string Ask, string Do)> Short = new Dictionary<string, (string, string, string)>
+        {
+            { "alarm", ("bell", "Việc ĐẦU TIÊN?", "Kéo cần báo cháy") },
+            { "call114", ("radio", "Ai cần biết tin?", "Gọi 114: giữ nút đỏ để nói") },
+            { "power", ("bolt", "Trước khi phun phải làm gì?", "Gạt cầu dao xuống") },
+            { "take", ("extinguisher", "Cháy điện: dùng bình nào?", "Lấy bình CO2") },
+            { "pin", ("pin", "Bước P là gì?", "Rút chốt") },
+            { "spray", ("spray", "Chĩa loa vào đâu?", "Phun vào GỐC lửa") },
+            { "hoa", ("rescue", "Giúp Hoa thế nào?", "Đỡ Hoa dậy, đi chậm") },
+            { "door", ("hand", "Kiểm tra gì trước khi mở?", "Áp MU bàn tay lên cửa") },
+            { "open", ("exit", "Ra ngoài thế nào?", "Mở cửa, ra hành lang") },
+            { "minh", ("lift_no", "Thang máy có an toàn không?", "Giữ Minh lại") },
+            { "nam", ("drag", "Đưa bạn ấy đi thế nào?", "Hai tay dưới nách, kéo lùi") },
+            { "breath", ("lungs", "Cần kiểm tra gì?", "Tay lên ngực: còn thở không?") },
+            { "side", ("rescue", "Đặt nằm thế nào?", "Kéo vai, cho nằm nghiêng") },
+            { "stairs", ("stairs", "Thang máy hay thang bộ?", "Đi thang BỘ") },
+            { "report", ("report", "Cần báo điều gì?", "Gặp chỉ huy, báo còn ai") },
+        };
+
+        private void Add(string id, Transform target, string ask, string tell, string how, Func<bool> done, Func<bool> relevant)
+        {
+            var c = Short[id];
+            Captions.Add(ask, "question", c.Ask); // the question must not give the answer away
+            foreach (var line in new[] { tell, tell + SeeArrow, how }) Captions.Add(line, c.Icon, c.Do);
             _steps.Add(new Step { Id = id, Ask = ask, Tell = tell, How = how, Done = done, Relevant = relevant, Target = () => target });
+        }
 
         // ------------------------------------------------------------------ cues: beacon over the object, guide arrow
 
@@ -223,8 +268,12 @@ namespace EscapeFire.Scenario
                 Vector3 to = top - _head.position; to.y = 0f;
                 to = to.sqrMagnitude > 1e-4f ? to.normalized : fwd;
                 // lying flat 0.7 m ahead at chest height, its tip turned towards the target
-                _guide.position = _head.position + fwd * 0.7f + Vector3.down * 0.45f;
+                // (closer when a wall is in the way, so it is never behind it)
                 _guide.rotation = Quaternion.LookRotation(Vector3.down, to);
+                Vector3 offset = fwd * 0.7f + Vector3.down * 0.45f;
+                float clear = Mathf.Max(0.35f, ViewSpace.Clear(_head, _head.position + offset, _guide.rotation, Vector2.one * 0.12f));
+                _guide.position = _head.position + offset * clear;
+                _guide.localScale = Vector3.one * 0.25f * clear;
             }
         }
 

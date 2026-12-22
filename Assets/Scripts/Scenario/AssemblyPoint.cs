@@ -1,3 +1,4 @@
+using Unity.XR.CoreUtils;
 using UnityEngine;
 using EscapeFire.Core;
 using EscapeFire.NPC;
@@ -6,36 +7,36 @@ namespace EscapeFire.Scenario
 {
     /// <summary>
     /// Assembly point roll call (plan Phần B.1-15, rule R12): reaching the assembly point does not end the drill by
-    /// itself — the warden asks who is still inside and the learner answers by pressing one of the report buttons on
-    /// his board with a fingertip (voice could replace it later). The right answer depends on what really happened:
-    /// victims left in the stairwell / corridor, someone trapped in the lift. Then the drill is complete.
+    /// itself — the commander comes up and asks who is still inside (<see cref="CommanderTalk"/>). The right answer
+    /// depends on what really happened: somebody left in the corridor, somebody trapped in the lift, a casualty the
+    /// stretcher team has not reached yet. The drill is complete when the talk is over.
     /// </summary>
     public class AssemblyPoint : MonoBehaviour
     {
         public enum Report { AllOut = 0, StillInsideStairwell = 1, StillInsideCorridorOrLift = 2 }
 
-        [SerializeField] private GameObject board;            // shown when the learner arrives
-        [SerializeField] private GameObject hoaHere;          // Hoa standing with the group if she got out
+        [SerializeField] private CommanderTalk commander;
+        [SerializeField] private GameObject hoaHere;          // Hoa on the grass, looked after, if she got out
         [SerializeField] private GameObject minhHere;
-        [SerializeField] private float answerTimeout = 45f;
 
-        private float _arrivedAt = -1f;
+        private bool _finished;
+        private Transform _head;
 
         public static AssemblyPoint Instance { get; private set; }
-        public bool Arrived => _arrivedAt >= 0f;
+        public CommanderTalk Commander => commander;
+        public bool Arrived { get; private set; }
         public bool Answered { get; private set; }
         public bool AnswerCorrect { get; private set; }
         public Report Expected => ExpectedReport();
 
-        public void Configure(GameObject reportBoard, GameObject hoa, GameObject minh)
+        public void Configure(CommanderTalk talk, GameObject hoa, GameObject minh)
         {
-            board = reportBoard; hoaHere = hoa; minhHere = minh;
+            commander = talk; hoaHere = hoa; minhHere = minh;
         }
 
         private void Awake()
         {
             Instance = this;
-            if (board != null) board.SetActive(false);
             if (hoaHere != null) hoaHere.SetActive(false);
             if (minhHere != null) minhHere.SetActive(false);
         }
@@ -49,56 +50,57 @@ namespace EscapeFire.Scenario
         public void LearnerArrived()
         {
             if (Arrived) return;
-            _arrivedAt = Time.time;
-            if (board != null) board.SetActive(true);
-            // V5.2: only people who really got out are here (Hoa: helped up AND out of the room)
-            bool hoaTracked = false, hoaOut = false, minhOut = true;
-            foreach (var n in FindObjectsByType<NPCSimulator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                if (n.Role == NPCRole.HoaFaint) { hoaTracked = true; hoaOut = n.IsRescued && !n.gameObject.activeInHierarchy; }
-            var minh = FindFirstObjectByType<PanicRunner>();
-            if (minh != null) minhOut = !minh.Trapped;
-            if (hoaHere != null) hoaHere.SetActive(hoaOut);
-            if (minhHere != null) minhHere.SetActive(minhOut);
-            var here = new System.Collections.Generic.List<string>();
-            var missing = new System.Collections.Generic.List<string>();
-            if (hoaTracked) (hoaOut ? here : missing).Add("Hoa");
-            if (minh != null) (minhOut ? here : missing).Add("Minh");
-            string roll = (here.Count > 0 ? string.Join(" và ", here) + " đã xuống tới đây. " : "") +
-                          (missing.Count > 0 ? "Chưa thấy " + string.Join(", ", missing) + ". " : "");
-            Say("[Đội trưởng PCCC] Bạn ra rồi, tốt! " + roll + "Còn ai trong tòa nhà không, ở đâu? Báo cho tôi trên bảng.");
+            Arrived = true;
+            WhoIsHere();
+            if (commander != null) commander.Begin(this);
+            else TalkOver();
         }
 
-        public void ReportAllOut() => Answer(Report.AllOut);
-        public void ReportStairwell() => Answer(Report.StillInsideStairwell);
-        public void ReportCorridorOrLift() => Answer(Report.StillInsideCorridorOrLift);
+        private void Update()
+        {
+            if (Arrived) return;
+            if (_head == null)
+            {
+                var origin = FindFirstObjectByType<XROrigin>();
+                if (origin != null && origin.Camera != null) _head = origin.Camera.transform;
+                if (_head == null) return;
+            }
+            // nobody appears out of thin air: they are down there before the learner can see the yard from the ground
+            if (_head.position.y > -6.2f && Time.frameCount % 15 == 0) WhoIsHere();
+        }
+
+        /// <summary>Only people who really got out are here (Hoa: helped up AND out).</summary>
+        private void WhoIsHere()
+        {
+            bool hoaOut = false, minhOut = false;
+            foreach (var n in FindObjectsByType<NPCSimulator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (n.Role == NPCRole.HoaFaint) hoaOut = n.IsOut && !n.gameObject.activeInHierarchy; // brought down by the learner: she is here herself
+            var minh = FindFirstObjectByType<PanicRunner>();
+            if (minh != null) minhOut = !minh.Trapped && (minh.Gone || Arrived);
+            if (hoaHere != null && hoaHere.activeSelf != hoaOut) hoaHere.SetActive(hoaOut);
+            if (minhHere != null && minhHere.activeSelf != minhOut) minhHere.SetActive(minhOut);
+        }
 
         public void Answer(Report r)
         {
             if (!Arrived || Answered) return;
             Answered = true;
-            Report expected = ExpectedReport();
-            bool liftAndStairs = expected == Report.StillInsideCorridorOrLift && AnyVictimSafeInStairwell();
-            AnswerCorrect = r == expected || (liftAndStairs && r == Report.StillInsideStairwell);
-            Say(AnswerCorrect
-                ? "[Đội trưởng PCCC] Rõ. Tôi báo ngay vị trí cho lực lượng chữa cháy cứu nạn. Cảm ơn bạn!"
-                : $"[Đội trưởng PCCC] Không đúng — {Truth()} Báo sai làm lực lượng cứu nạn mất thời gian vàng.");
+            AnswerCorrect = r == ExpectedReport() || (r == Report.StillInsideStairwell && AnyVictimInStairwell());
             EventBus<RollCallAnsweredEvent>.Publish(new RollCallAnsweredEvent(AnswerCorrect));
-            Finish();
         }
 
-        private void Update()
+        /// <summary>The learner never said anything.</summary>
+        public void NoAnswer()
         {
-            if (Arrived && !Answered && Time.time - _arrivedAt > answerTimeout)
-            {
-                Answered = true;
-                AnswerCorrect = false;
-                Say("[Đội trưởng PCCC] Bạn chưa báo người còn trong tòa nhà — lần sau hãy báo ngay khi tới điểm tập kết.");
-                Finish();
-            }
+            if (Answered) return;
+            Answered = true;
+            AnswerCorrect = false;
         }
 
-        private static void Finish()
+        public void TalkOver()
         {
+            if (_finished) return;
+            _finished = true;
             var c = LabProgressiveScenarioController.Instance;
             if (c != null) c.TriggerHallwayEvacuationWin();
         }
@@ -107,30 +109,22 @@ namespace EscapeFire.Scenario
         {
             var minh = FindFirstObjectByType<PanicRunner>();
             if (minh != null && minh.Trapped) return Report.StillInsideCorridorOrLift;
-            bool anyVictim = false;
+            foreach (var n in FindObjectsByType<NPCSimulator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (n.Role == NPCRole.HoaFaint && n.IsFainted && !n.IsOut) return Report.StillInsideCorridorOrLift;
+            var r = Report.AllOut;
             foreach (var v in VictimBody.All)
             {
-                anyVictim = true;
                 if (!v.IsSafe) return Report.StillInsideCorridorOrLift;
+                if (!v.WithRescuers) r = Report.StillInsideStairwell;
             }
-            return anyVictim ? Report.StillInsideStairwell : Report.AllOut;
+            return r;
         }
 
-        private static bool AnyVictimSafeInStairwell()
+        /// <summary>Also true while the stretcher is still on the stairs: saying so is not wrong.</summary>
+        private static bool AnyVictimInStairwell()
         {
-            foreach (var v in VictimBody.All) if (v.IsSafe) return true;
+            foreach (var v in VictimBody.All) if (v.IsSafe && (!v.WithRescuers || v.transform.position.y > -7f)) return true;
             return false;
         }
-
-        private static string Truth()
-        {
-            var parts = new System.Collections.Generic.List<string>();
-            foreach (var v in VictimBody.All) parts.Add(v.IsSafe ? "một nạn nhân bất tỉnh ở buồng thang A tầng 3" : "một nạn nhân bất tỉnh ở hành lang tầng 3");
-            var minh = FindFirstObjectByType<PanicRunner>();
-            if (minh != null && minh.Trapped) parts.Add("Minh kẹt trong thang máy");
-            return parts.Count == 0 ? "mọi người đã ra hết." : "còn " + string.Join(", ", parts) + ".";
-        }
-
-        private static void Say(string m) => EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent(m));
     }
 }

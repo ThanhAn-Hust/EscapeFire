@@ -31,7 +31,7 @@ namespace EscapeFire.Interactions
             GhostFullDistance = 0.12f,
             GhostMaxAlpha = 0.45f,
             FilterMinCutoff = 1.8f,
-            FilterBeta = 1.5f
+            FilterBeta = 10f // moving hands stay within a few cm of the controller; at rest the jitter filter is unchanged
         };
     }
 
@@ -46,6 +46,25 @@ namespace EscapeFire.Interactions
             if (dt <= 0f) return Vector3.zero;
             Vector3 accel = p.PositionKp * (targetPos - currentPos) - p.PositionKd * currentVel;
             return Vector3.ClampMagnitude(currentVel + accel * dt, p.MaxLinearSpeed);
+        }
+
+        /// <summary>
+        /// Velocity that closes most of the gap to the target in one physics step. No momentum, so no overshoot (a light
+        /// touch stays a light touch) and only ~1.5 steps of lag; the PD above trails Kd/Kp = 0.12 s behind (13 cm at
+        /// walking pace, a ghost hand all the time).
+        /// </summary>
+        public static Vector3 FollowVelocity(Vector3 currentPos, Vector3 targetPos, float dt, float maxSpeed, float gain = 0.8f) =>
+            dt <= 0f ? Vector3.zero : Vector3.ClampMagnitude((targetPos - currentPos) * (gain / dt), maxSpeed);
+
+        /// <summary>Angular counterpart of <see cref="FollowVelocity"/> (rad/s).</summary>
+        public static Vector3 FollowAngularVelocity(Quaternion current, Quaternion target, float dt, float maxSpeed, float gain = 0.8f)
+        {
+            if (dt <= 0f) return Vector3.zero;
+            Quaternion d = target * Quaternion.Inverse(current);
+            if (d.w < 0f) d = new Quaternion(-d.x, -d.y, -d.z, -d.w);
+            var v = new Vector3(d.x, d.y, d.z);
+            float sinHalf = v.magnitude;
+            return sinHalf < 1e-5f ? Vector3.zero : Vector3.ClampMagnitude(v / sinHalf * (2f * Mathf.Atan2(sinHalf, d.w) * gain / dt), maxSpeed);
         }
 
         public static Vector3 StepLinearPDForMass(Vector3 currentPos, Vector3 currentVel, Vector3 targetPos, float dt, PhysicsHandParams p, float massKg)

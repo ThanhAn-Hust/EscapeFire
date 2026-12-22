@@ -22,6 +22,8 @@ namespace EscapeFire.Hazards
         public bool Trigger()
         {
             if (IsBlackout) return false;
+            var floor = FindFirstObjectByType<FloorPower>();
+            if (floor != null && !floor.IsOn) return false; // the learner cut the power: nothing left to fail
             IsBlackout = true;
 
             _normalLights.Clear();
@@ -48,7 +50,9 @@ namespace EscapeFire.Hazards
             if (!IsBlackout) return;
             foreach (var (light, intensity) in _normalLights) if (light != null) light.intensity = intensity;
             RenderSettings.ambientIntensity = _ambientBefore;
-            foreach (var lamp in FindObjectsByType<LampFixture>(FindObjectsSortMode.None)) lamp.SetOn(true);
+            var breaker = FindFirstObjectByType<FloorPower>();
+            foreach (var lamp in FindObjectsByType<LampFixture>(FindObjectsSortMode.None))
+                if (breaker == null || breaker.IsOn || System.Array.IndexOf(breaker.Lamps, lamp) < 0) lamp.SetOn(true); // the breaker is still off: stays dark
             foreach (Transform child in transform) if (child.name.StartsWith("Emergency")) Destroy(child.gameObject);
             IsBlackout = false;
         }

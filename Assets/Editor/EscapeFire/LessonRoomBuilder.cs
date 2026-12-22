@@ -220,12 +220,12 @@ namespace EscapeFire.EditorTools
             var alarm = cp.AddComponent<FireAlarmButton>();
             var si = cp.AddComponent<XRSimpleInteractable>();
             UnityEventTools.AddVoidPersistentListener(si.selectEntered, alarm.PushAlarmButton);
-            Text(root.transform, "CallPointLabel", new Vector3(p.x + 0.8f, 1.53f, 4.88f), Quaternion.identity, new Vector2(0.3f, 0.06f), 0.2f).text = "ẤN KHI CÓ CHÁY";
+            Text(root.transform, "CallPointLabel", new Vector3(p.x + 0.8f, 1.53f, 4.88f), Quaternion.identity, new Vector2(0.3f, 0.06f), 0.2f).text = "KÉO XUỐNG KHI CÓ CHÁY";
             var check = root.AddComponent<CallPointCheck>();
             check.Configure(alarm);
             return Station(root, p, board, feedback, lamp, check,
                 "4. Báo cháy và gọi 114",
-                "Phát hiện cháy: hô to \"Cháy! Cháy!\", ấn nút báo cháy, gọi 114. Khi gọi nói rõ: địa chỉ, tầng, cái gì đang cháy, có người mắc kẹt không.",
+                "Phát hiện cháy: hô to \"Cháy! Cháy!\", kéo cần báo cháy, gọi 114. Khi gọi nói rõ: địa chỉ, tầng, cái gì đang cháy, có người mắc kẹt không.",
                 "R01_ALARM_EARLY",
                 "Khi gọi 114 cần nói những gì?",
                 new[] { "Chỉ nói \"có cháy\"", "Địa chỉ, tầng, đang cháy gì, có người kẹt không", "Tên và số điện thoại" }, 1,
@@ -246,13 +246,49 @@ namespace EscapeFire.EditorTools
             Vector3 p = new Vector3(-3.0f, 0f, -4.4f);
             var (board, feedback, lamp) = Board(root.transform, new Vector3(-5.95f, 0f, -0.2f), Quaternion.Euler(0f, -90f, 0f));
             Table("Table", p, new Vector3(0.6f, TableTop, 1.2f), root.transform);
-            return Station(root, p, board, feedback, lamp, check,
+            var st = Station(root, p, board, feedback, lamp, check,
                 "5. Thoát nạn trong khói",
                 "Khói và khí nóng bốc lên cao, không khí sạch ở sát sàn. Cúi thấp hoặc bò, che mũi miệng bằng khăn ướt. KHÔNG dùng thang máy; đi cầu thang bộ theo biển EXIT. Sờ cửa bằng mu bàn tay trước khi mở.",
                 "R07_STAY_LOW",
                 "Hành lang có khói, tầng của bạn có thang máy và cầu thang bộ. Bạn đi lối nào?",
                 new[] { "Thang máy cho nhanh", "Cầu thang bộ, cúi thấp", "Chạy thẳng người qua khói" }, 1,
                 "Thang máy có thể mất điện và kẹt; khói ở trên cao nên phải cúi thấp.", sideways: true);
+            QuizStand(st, p + new Vector3(0.42f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f));
+            return st;
+        }
+
+        /// <summary>A standing board behind the answer table, for a station whose main board is out of sight from there.</summary>
+        private static void QuizStand(LessonStation st, Vector3 p, Quaternion r)
+        {
+            var stand = new GameObject("QuizStand");
+            stand.transform.SetParent(st.transform, false);
+            stand.transform.SetPositionAndRotation(p, r);
+            var metal = Mat("EF_LeverBlack", new Color(0.05f, 0.05f, 0.05f));
+            foreach (float x in new[] { -0.55f, 0.55f })
+                Prim(PrimitiveType.Cube, "Post", stand.transform, p + r * new Vector3(x, 0.6f, 0.02f), new Vector3(0.04f, 1.2f, 0.04f), metal, r);
+            Prim(PrimitiveType.Cube, "QuizPanel", stand.transform, p + Vector3.up * 1.65f, new Vector3(1.25f, 1.1f, 0.02f), Mat("EF_BoardDark", new Color(0.08f, 0.1f, 0.13f)), r);
+            var text = Text(stand.transform, "QuizText", p + Vector3.up * 1.68f + r * Vector3.back * 0.015f, r, new Vector2(1.15f, 1.0f), 0.62f);
+            text.alignment = TextAlignmentOptions.TopLeft;
+            st.QuizBoard = text;
+            stand.SetActive(false);
+        }
+
+        /// <summary>Adds the station 5 question board to the saved scene, keeping the set dressing applied after the build.</summary>
+        [MenuItem("EscapeFire/V1/Add Station 5 Question Board")]
+        public static void PatchStation5()
+        {
+            var scene = EditorSceneManager.OpenScene("Assets/Scenes/01_Lesson.unity", OpenSceneMode.Single);
+            foreach (var st in Object.FindObjectsByType<LessonStation>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (st.name != "Station5_StayLow") continue;
+                var old = st.transform.Find("QuizStand");
+                if (old != null) Object.DestroyImmediate(old.gameObject);
+                QuizStand(st, st.transform.Find("Table").position + new Vector3(0.42f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f));
+                EditorUtility.SetDirty(st);
+            }
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
         }
 
         // ------------------------------------------------------------------ building blocks
@@ -280,7 +316,7 @@ namespace EscapeFire.EditorTools
             Quaternion r = rot ?? Quaternion.identity;
             Vector3 wall = rot.HasValue ? p : new Vector3(p.x, 0f, 4.97f);
             Vector3 fwdOut = r * Vector3.back; // towards the learner
-            Prim(PrimitiveType.Cube, "BoardPanel", parent, wall + Vector3.up * 1.75f - fwdOut * 0.0f, r * new Vector3(1.25f, 1.1f, 0.02f), Mat("EF_BoardDark", new Color(0.08f, 0.1f, 0.13f)), r);
+            Prim(PrimitiveType.Cube, "BoardPanel", parent, wall + Vector3.up * 1.75f - fwdOut * 0.0f, new Vector3(1.25f, 1.1f, 0.02f), Mat("EF_BoardDark", new Color(0.08f, 0.1f, 0.13f)), r);
             var board = Text(parent, "BoardText", wall + Vector3.up * 1.78f + fwdOut * 0.015f, r, new Vector2(1.15f, 1.0f), 0.62f);
             board.alignment = TextAlignmentOptions.TopLeft;
             var feedback = Text(parent, "Feedback", wall + Vector3.up * 1.12f + fwdOut * 0.015f, r, new Vector2(1.2f, 0.18f), 0.32f);

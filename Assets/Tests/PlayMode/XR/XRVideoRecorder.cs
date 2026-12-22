@@ -15,7 +15,8 @@ namespace EscapeFire.Tests.PlayMode.XR
     /// </summary>
     public class XRVideoRecorder : MonoBehaviour
     {
-        private const int W = 1280, H = 720, FPS = 30;
+        private const int W = 1920, H = 1080, FPS = 30;
+        private const int UiW = 1280, UiH = 720; // the overlay is laid out at this size and scaled
 
         private Camera _cam;
         private RenderTexture _rt;
@@ -23,7 +24,7 @@ namespace EscapeFire.Tests.PlayMode.XR
         private MediaEncoder _encoder;
         private float _start;
         private long _frames;
-        private TextMeshProUGUI _caption, _clock, _done;
+        private TextMeshProUGUI _title, _caption, _clock, _done;
         private GameObject _summaryBox;
         private TextMeshProUGUI _summary;
         private float _doneUntil;
@@ -34,6 +35,9 @@ namespace EscapeFire.Tests.PlayMode.XR
 
         public string VideoPath { get; private set; }
         public long Frames => _frames;
+
+        /// <summary>Vertical field of view of the picture (degrees).</summary>
+        public float FieldOfView = 82f;
 
         public static XRVideoRecorder Begin(string dir)
         {
@@ -69,10 +73,19 @@ namespace EscapeFire.Tests.PlayMode.XR
             _timeline.AppendLine("| ---: | :--- |");
         }
 
+        public void Title(string text) => _title.text = text;
+
         public void Caption(string text)
         {
             _caption.text = text;
             _timeline.AppendLine($"| {Time.unscaledTime - _start:0.0}s | {text} |");
+        }
+
+        /// <summary>No caption at the bottom: the picture is only what the learner sees. Notes still go to the timeline.</summary>
+        public void Plain(string title)
+        {
+            _title.text = title;
+            _caption.transform.parent.gameObject.SetActive(false);
         }
 
         /// <summary>A short "✓ done" line for the step just finished.</summary>
@@ -97,8 +110,9 @@ namespace EscapeFire.Tests.PlayMode.XR
             Quaternion target = main.transform.rotation;
             _rot = _hasRot ? Quaternion.Slerp(_rot, target, 1f - Mathf.Exp(-10f * Time.unscaledDeltaTime)) : target;
             _hasRot = true;
+            _rot = Quaternion.LookRotation(_rot * Vector3.forward, Vector3.up); // never rolled
             _cam.transform.SetPositionAndRotation(main.transform.position, _rot);
-            _cam.fieldOfView = Mathf.Max(70f, main.fieldOfView);
+            _cam.fieldOfView = Mathf.Max(FieldOfView, FieldOfView < 82f ? 0f : main.fieldOfView);
             _cam.nearClipPlane = Mathf.Min(0.03f, main.nearClipPlane);
             _cam.farClipPlane = Mathf.Max(200f, main.farClipPlane);
             _cam.cullingMask = main.cullingMask;
@@ -106,6 +120,8 @@ namespace EscapeFire.Tests.PlayMode.XR
             _cam.backgroundColor = main.backgroundColor;
 
             float t = Time.unscaledTime - _start;
+            long due = (long)(t * FPS) + 1;
+            if (_frames >= due) return; // the game runs faster than the video
             _clock.text = $"{(int)t / 60:00}:{(int)t % 60:00}";
             _done.transform.parent.gameObject.SetActive(Time.unscaledTime < _doneUntil);
 
@@ -122,7 +138,6 @@ namespace EscapeFire.Tests.PlayMode.XR
             _tex.ReadPixels(new Rect(0, 0, W, H), 0, 0, false);
             _tex.Apply(false);
             RenderTexture.active = prev;
-            long due = (long)(t * FPS) + 1;
             int added = 0;
             while (_frames < due && added < FPS) { _encoder.AddFrame(_tex); _frames++; added++; }
             if (_frames < due) _frames = due; // a long hitch (scene load) is dropped, not frozen
@@ -147,19 +162,21 @@ namespace EscapeFire.Tests.PlayMode.XR
             canvas.renderMode = RenderMode.ScreenSpaceCamera;
             canvas.worldCamera = _cam;
             canvas.planeDistance = 0.1f;
+            canvas.sortingOrder = 30000; // above the text on boards in the scene
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(W, H);
+            scaler.referenceResolution = new Vector2(UiW, UiH);
 
             var title = Box(go.transform, new Vector2(0f, 1f), new Vector2(14f, -12f), new Vector2(520f, 40f), 18, TextAlignmentOptions.MidlineLeft, out _);
+            _title = title;
             title.text = "<b>EscapeFire</b> · Diễn tập PCCC · thao tác bằng tay cầm VR";
             _clock = Box(go.transform, new Vector2(1f, 1f), new Vector2(-14f, -12f), new Vector2(90f, 40f), 18, TextAlignmentOptions.Center, out _);
-            _caption = Box(go.transform, new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(1180f, 84f), 23, TextAlignmentOptions.Center, out _);
+            _caption = Box(go.transform, new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(1240f, 60f), 20, TextAlignmentOptions.Center, out _);
             _done = Box(go.transform, new Vector2(0f, 1f), new Vector2(14f, -60f), new Vector2(560f, 40f), 18, TextAlignmentOptions.MidlineLeft, out var doneBox);
             doneBox.GetComponent<Image>().color = new Color(0.05f, 0.45f, 0.2f, 0.75f);
             doneBox.SetActive(false);
             _summary = Box(go.transform, new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(760f, 420f), 20, TextAlignmentOptions.TopLeft, out _summaryBox);
-            _summaryBox.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.78f);
+            _summaryBox.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.96f);
             _summaryBox.SetActive(false);
         }
 
