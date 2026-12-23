@@ -1,6 +1,6 @@
 # Những điểm còn bất cập — việc cho kỳ sau (ghi ngày 23/12/2026)
 
-Tính tới commit `de45f3e`. Các mục dưới đây **chưa sửa** trong game.
+Tính tới commit `ee4b2be`. Các mục dưới đây **chưa sửa** trong game.
 
 ## 1. Nội dung PCCC (làm trước)
 
@@ -36,7 +36,7 @@ Nguồn: [Luật 55/2024/QH15](https://ntu.edu.vn/uploads/57/Doc/408/55_2024_qh1
 ## 4. Kính thật và kiểm thử
 
 - Chưa đóng gói APK; mới chạy qua máy tính.
-- Bản `de45f3e` chỉ thử bằng tay cầm giả lập. Cần thử lại trên Quest 2: cầm bằng tia, kéo cần báo cháy, dìu Hoa, kéo Nam.
+- Bản `ee4b2be` chỉ thử bằng tay cầm giả lập. Cần thử lại trên Quest 2: cầm bằng tia, kéo cần báo cháy, dìu Hoa, kéo Nam.
 - Viền đen chống say đang tắt ở mọi màn (`MovementVignette.On = false`). Nên thành tuỳ chọn trong menu cho người dễ say.
 - Đầu ngón tay còn lún 2–5 cm vào bình khi cầm (số đo ngày 10/12).
 - Vật đang cầm vẫn xuyên được qua tường.

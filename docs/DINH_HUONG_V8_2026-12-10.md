@@ -13,7 +13,7 @@ Lý do:
   - bình chữa cháy nhẹ như cầm bút.
 - Phòng và kịch bản mới (chung cư, đám đông...) để sau. Khi làm, chúng dùng lại toàn bộ phần thao tác này.
 
-Bước đầu đã có (commit `b22706a`):
+Bước đầu đã có (commit `691033c`):
 - kéo Nam (Rautek) và dìu Hoa có lọc rung tay (One Euro), có quán tính;
 - ragdoll thủ tục cho đầu và tay chân Nam;
 - rung tay cầm cho các thao tác cứu người;
