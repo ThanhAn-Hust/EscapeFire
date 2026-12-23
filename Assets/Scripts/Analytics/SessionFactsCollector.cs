@@ -29,7 +29,6 @@ namespace EscapeFire.Analytics
         private float _startTime;
         private float _sampleTimer;
         private bool _emergency;
-        private SmokeZone[] _zones;
 
         public IReadOnlyList<Vector3> Positions => _positions;
         public IReadOnlyList<bool> StandingInSmokeFlags => _inSmokeStanding;
@@ -90,15 +89,8 @@ namespace EscapeFire.Analytics
             if (head == null) return;
 
             bool crouching = heightDetector != null && heightDetector.IsCrouching;
-            bool standingInSmoke = _emergency && smoke != null && smoke.ContainsXZ(head.position) && head.position.y > -0.5f &&
-                                   BreathingRules.IsBreathingSmoke(head.position.y, smoke.CurrentSmokeHeight, crouching);
-            // VL.2: the corridor and stairwells have their own smoke (V2): standing up in it counts too
-            if (_emergency && !standingInSmoke && !crouching)
-            {
-                if (_zones == null) _zones = FindObjectsByType<SmokeZone>(FindObjectsSortMode.None);
-                foreach (var z in _zones)
-                    if (z != null && z.Thickness > 0.3f && z.Space.Contains(head.position) && head.position.y > z.LayerBottom) { standingInSmoke = true; break; }
-            }
+            // VL.2: the smoke of the space the head is in (lab, corridor, stairwell)
+            bool standingInSmoke = _emergency && !crouching && SmokeAir.AtHead(head.position);
             if (standingInSmoke) _facts.StandingInSmokeSeconds += Time.deltaTime;
 
             _sampleTimer += Time.deltaTime;
@@ -142,7 +134,12 @@ namespace EscapeFire.Analytics
             var victims = EscapeFire.NPC.VictimBody.All;
             f.VictimPresent = victims.Count > 0;
             f.VictimSafe = f.VictimPresent;
-            foreach (var v in victims) if (!v.IsSafe) f.VictimSafe = false;
+            f.VictimCared = f.VictimPresent;
+            foreach (var v in victims)
+            {
+                if (!v.IsSafe) f.VictimSafe = false;
+                if (!v.OnHisSide) f.VictimCared = false;
+            }
             var minh = FindFirstObjectByType<EscapeFire.NPC.PanicRunner>();
             f.PanicNpcPresent = minh != null && minh.Active;
             f.PanicNpcStopped = minh != null && minh.Stopped;
@@ -158,7 +155,7 @@ namespace EscapeFire.Analytics
             {
                 if (n.Role != EscapeFire.NPC.NPCRole.HoaFaint) continue;
                 f.HoaTracked = true;
-                f.HoaOut = n.IsRescued && !n.gameObject.activeInHierarchy; // she left through the exit
+                f.HoaOut = n.IsOut; // led down the stairs, or brought to the yard
             }
             foreach (var e in FindObjectsByType<EscapeFire.Interactions.FireExtinguisher>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (e.HasLowPressure) f.LowPressureApplied = true;

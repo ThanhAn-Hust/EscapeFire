@@ -19,7 +19,6 @@ namespace EscapeFire.UI
         [SerializeField] private TextMeshProUGUI summaryText;
         [SerializeField] private TextMeshProUGUI logText;
         [SerializeField] private TextMeshProUGUI debriefText;
-        [SerializeField] private int maxLogLines = 12;
         [SerializeField] private int debriefTimeoutSeconds = 10;
 
         private void Start()
@@ -60,6 +59,8 @@ namespace EscapeFire.UI
             foreach (var p in _pictures) p.SetActive(false);
             resultPanel.SetActive(false);
             assessPanel.SetActive(true);
+            var hint = assessPanel.transform.Find("AssessHint");
+            if (hint != null) hint.GetComponent<TMP_Text>().text = "Bước nào bạn làm <b>CHƯA ĐÚNG</b>? Bấm để chọn.";
             for (int i = 0; i < assessButtons.Length; i++)
             {
                 bool used = i < SessionResult.Scorecard.Count;
@@ -89,11 +90,19 @@ namespace EscapeFire.UI
         {
             var item = SessionResult.Scorecard[i];
             bool flagged = _flagged.Contains(item.Key);
-            var label = assessButtons[i].GetComponentInChildren<TMP_Text>();
+            var step = ResultBoard.Step(item);
+            var label = assessButtons[i].transform.Find("Label").GetComponent<TMP_Text>();
             label.enableAutoSizing = true;
-            label.fontSizeMax = 28f;
+            label.fontSizeMax = 36f;
             label.fontSizeMin = 18f;
-            label.text = flagged ? $"<b>CHƯA ĐÚNG:</b> {item.Label}" : item.Label;
+            label.text = step.Name;
+            var mark = assessButtons[i].transform.Find("Wrong");
+            if (mark == null)
+            {
+                Pictogram.Ui(assessButtons[i].transform, "Icon", step.Icon, Color.white, new Vector2(-260f, 0f), Vector2.one * 72f);
+                mark = Pictogram.Ui(assessButtons[i].transform, "Wrong", "cross", Color.white, new Vector2(265f, 0f), Vector2.one * 56f).transform;
+            }
+            mark.gameObject.SetActive(flagged);
             assessButtons[i].GetComponent<UnityEngine.UI.Image>().color = flagged ? new Color(0.75f, 0.42f, 0.08f) : new Color(0.16f, 0.42f, 0.7f);
         }
 
@@ -112,18 +121,100 @@ namespace EscapeFire.UI
             if (resultPanel != null) resultPanel.SetActive(true);
             foreach (var p in _pictures) if (p != null) p.SetActive(true);
             var sb = new StringBuilder();
-            if (self != null) sb.Append(SelfAssessment.Summary(self));
+            bool glance = SessionResult.HasResult && SessionResult.Scorecard.Count > 0 && resultPanel != null;
+            if (self != null)
+                sb.Append($"<b>TỰ ĐÁNH GIÁ</b>: khớp {self.Matched}/{self.Total} bước{(self.Unnoticed.Count > 0 ? ". Hình con mắt: bạn tưởng đã đúng" : "")}");
             var cur = Course.Current;
             int next = cur != null ? Course.IndexOf(cur) + 1 : 0;
             if (SessionResult.HasResult && next > 0 && next < Course.Levels.Count && Course.Passed(cur.Id) && !Course.Unlocked(next))
-                sb.Append($"\n<color=#FFD27F>Màn {next + 1} chưa mở. {Course.LockReason(next)}</color>");
+                sb.Append($"{(sb.Length > 0 ? " · " : "")}<color=#FFD27F>Màn {next + 1} chưa mở. {Course.LockReason(next)}</color>");
             if (selfCheckText != null)
             {
                 selfCheckText.enableAutoSizing = true;
                 selfCheckText.fontSizeMax = 22f;
                 selfCheckText.fontSizeMin = 14f;
                 selfCheckText.text = sb.ToString();
+                if (glance)
+                {
+                    selfCheckText.alignment = TextAlignmentOptions.Center;
+                    Place(selfCheckText, new Vector2(0f, -220f), new Vector2(1300f, 44f));
+                }
             }
+            if (glance) ShowGlance(self);
+        }
+
+        private GameObject _glance;
+        private TMP_Text _detailLabel;
+
+        /// <summary>Pictures first; the words are one press away.</summary>
+        private void ShowGlance(SelfAssessmentResult self)
+        {
+            if (_glance != null) Destroy(_glance);
+            _glance = ResultBoard.Build(resultPanel.transform, self);
+            if (headlineText != null)
+            {
+                headlineText.enableAutoSizing = true;
+                headlineText.fontSizeMax = 60f;
+                headlineText.fontSizeMin = 30f;
+                Place(headlineText, new Vector2(40f, 350f), new Vector2(1120f, 120f));
+            }
+            // the words: why points were lost on the left, skills and the Mentor's comment on the right
+            Place(summaryText, new Vector2(-345f, 30f), new Vector2(640f, 480f));
+            Place(logText, new Vector2(345f, 150f), new Vector2(640f, 240f));
+            Place(debriefText, new Vector2(345f, -90f), new Vector2(640f, 220f));
+            foreach (var t in new[] { summaryText, logText, debriefText })
+            {
+                if (t == null) continue;
+                t.enableAutoSizing = true;
+                t.fontSizeMax = 26f;
+                t.fontSizeMin = 16f;
+            }
+            if (_detailLabel == null) AddDetailButton();
+            Details(false);
+        }
+
+        private static void Place(TMP_Text t, Vector2 at, Vector2 size)
+        {
+            if (t == null) return;
+            t.rectTransform.anchoredPosition = at;
+            t.rectTransform.sizeDelta = size;
+        }
+
+        private void AddDetailButton()
+        {
+            var retry = resultPanel.transform.Find("Button_LÀM LẠI BÀI TẬP");
+            var menu = resultPanel.transform.Find("Button_VỀ MENU CHÍNH");
+            if (retry == null) return;
+            var go = Instantiate(retry.gameObject, retry.parent);
+            go.name = "Button_CHI TIẾT";
+            Vector2[] at = { new Vector2(-460f, -300f), new Vector2(0f, -300f), new Vector2(460f, -300f) };
+            var row = new[] { (retry, "retry"), (go.transform, "details"), (menu, "home") };
+            for (int i = 0; i < row.Length; i++)
+            {
+                if (row[i].Item1 == null) continue;
+                var rt = (RectTransform)row[i].Item1;
+                rt.anchoredPosition = at[i];
+                rt.sizeDelta = new Vector2(430f, rt.sizeDelta.y);
+                if (rt.TryGetComponent<BoxCollider>(out var box)) box.size = new Vector3(430f, box.size.y, box.size.z);
+                var label = rt.Find("Label").GetComponent<TMP_Text>();
+                Place(label, new Vector2(34f, 0f), new Vector2(340f, 80f));
+                Pictogram.Ui(rt, "Icon", row[i].Item2, Color.white, new Vector2(-170f, 0f), Vector2.one * 56f);
+            }
+            _detailLabel = go.transform.Find("Label").GetComponent<TMP_Text>();
+            var button = go.GetComponent<UnityEngine.UI.Button>();
+            // the original may be inert for a moment (it just appeared): the copy starts over, armed by UIButtonPoke
+            go.SetActive(false);
+            button.interactable = true;
+            go.SetActive(true);
+            button.onClick = new UnityEngine.UI.Button.ButtonClickedEvent();
+            button.onClick.AddListener(() => Details(_glance.activeSelf));
+        }
+
+        private void Details(bool show)
+        {
+            _glance.SetActive(!show);
+            foreach (var t in new[] { summaryText, logText, debriefText }) if (t != null) t.gameObject.SetActive(show);
+            if (_detailLabel != null) _detailLabel.text = show ? "QUAY LẠI" : "CHI TIẾT";
         }
 
         /// <summary>Asks the edge server for an LLM-written debrief; keeps the template text on any failure.</summary>
@@ -184,39 +275,24 @@ namespace EscapeFire.UI
             int score = hasScorecard ? AfterActionReport.Total(SessionResult.Scorecard) : SessionResult.Score;
 
             var summary = new StringBuilder();
-            summary.AppendLine($"TỔNG ĐIỂM: {score}{(hasScorecard ? " / 100" : "")}");
-            summary.AppendLine($"Xếp loại: {GradeRules.Classify(SessionResult.Passed, score)}");
-            summary.AppendLine($"Thời gian: {SessionResult.DurationSeconds:F0} giây");
-            summary.AppendLine($"Chế độ: {(GameSession.Mode == TrainingMode.Guided ? "Có hướng dẫn" : "Sát hạch")}");
-            if (!SessionResult.Passed && !string.IsNullOrEmpty(SessionResult.FailCause))
-            {
-                summary.AppendLine($"Nguyên nhân: {SessionResult.FailCause}");
-            }
+            summary.AppendLine($"<b>{GradeRules.Classify(SessionResult.Passed, score)}</b>{(hasScorecard ? "" : $": {score}")}");
             if (hasScorecard)
             {
-                summary.AppendLine();
+                // the score itself is on the first page (ResultBoard); here only why points were lost
                 foreach (var item in SessionResult.Scorecard)
                 {
-                    summary.AppendLine($"{item.Label}: {item.Points}/{item.MaxPoints}  <size=70%>({item.Note})</size>");
-                    // V1.6: where points were lost, say which PCCC rule and source it comes from.
-                    if (item.Points < item.MaxPoints)
-                    {
-                        var rule = PcccRuleBook.For("score:" + item.Key);
-                        if (rule != null) summary.AppendLine($"<size=60%><color=#9fd3ff>Theo: {rule.Citation}</color></size>");
-                    }
+                    if (item.Points >= item.MaxPoints) continue;
+                    summary.AppendLine($"<b>{ResultBoard.Step(item).Name}</b>: {item.Note}");
+                    // V1.6: say which PCCC rule and source it comes from.
+                    var rule = PcccRuleBook.For("score:" + item.Key);
+                    if (rule != null) summary.AppendLine($"<size=75%><color=#9fd3ff>Theo: {rule.Citation}</color></size>");
                 }
             }
-            summary.Append(SkillSummary(SessionResult.SkillObservations, SessionResult.SkillMastery));
+            else if (!string.IsNullOrEmpty(SessionResult.FailCause)) summary.AppendLine(SessionResult.FailCause);
             SetText(summaryText, summary.ToString());
             SetText(debriefText, string.IsNullOrEmpty(SessionResult.Debrief) ? string.Empty : "[AI MENTOR] " + SessionResult.Debrief);
 
-            var logs = new StringBuilder();
-            int start = Mathf.Max(0, SessionResult.Logs.Count - maxLogLines);
-            for (int i = start; i < SessionResult.Logs.Count; i++)
-            {
-                logs.AppendLine(SessionResult.Logs[i]);
-            }
-            SetText(logText, logs.ToString());
+            SetText(logText, SkillSummary(SessionResult.SkillObservations, SessionResult.SkillMastery).Trim());
         }
 
         /// <summary>
@@ -236,7 +312,7 @@ namespace EscapeFire.UI
                 float p = mastery != null && mastery.TryGetValue(o.Skill, out var v) ? v : 0f;
                 string title = rule != null ? rule.Title : o.Skill;
                 string help = o.Hint > 0 ? $"; {Scaffolding.Label(o.Hint)}" : "";
-                sb.AppendLine($"{(o.Correct ? "<color=#7CFC9A>ĐẠT</color>" : "<color=#FF8A80>CHƯA</color>")} {title}: {p * 100f:F0}%  <size=70%>({o.Why}{help})</size>");
+                sb.AppendLine($"{(o.Correct ? "<color=#7CFC9A>ĐẠT</color>" : "<color=#FF8A80>CHƯA</color>")} {title}: {p * 100f:F0}%{help}");
             }
             return sb.ToString();
         }

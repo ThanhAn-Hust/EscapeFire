@@ -15,7 +15,7 @@ namespace EscapeFire.Tests.PlayMode.XR
     /// <summary>
     /// The gameplay video: ONE complete drill played only through simulated VR input — exactly the steps of
     /// <see cref="V0FullDrillTests.FullDrill_ThroughVRInputOnly"/> (call point, 114 on the radio, CO2 off its bracket,
-    /// pin, breaker, PASS on the fire, helping Hoa, door check, stopping Minh, Rautek drag, stairs, roll call) —
+    /// pin, breaker, PASS on the fire, helping Hoa, door check, stopping Minh, dragging Nam, stairs, roll call) —
     /// recorded from the learner's eyes with Vietnamese captions. Output: Logs/Video/&lt;time&gt;/gameplay.mp4 + timeline.md.
     /// Run alone with a GPU: bash Tools/run_playmode.sh "EscapeFire.Tests.PlayMode.XR.V6GameplayVideo.RecordOneDrill" video.log
     /// </summary>
@@ -38,7 +38,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             ("10_back_of_hand_on_door", "Cửa không nóng", "Bước 10 — Xoay tay nắm rồi đẩy cửa"),
             ("11_door_open", "Đã mở cửa", "Ra hành lang tầng 3 — đi theo biển LỐI THOÁT, không dùng thang máy"),
             ("12_out_in_the_corridor", "Đã ra hành lang", "Bước 11 — Đặt Hoa ngồi tạm cạnh tường, chạy tới giữ Minh đang bấm thang máy"),
-            ("13_stopping_minh_at_the_lift", "Đã giữ Minh lại: Minh quay lại dìu Hoa xuống thang B", "Bước 12 — Nam bất tỉnh trước cửa buồng thang A: mở cửa, quỳ phía đầu, kéo Rautek thẳng qua cửa"),
+            ("13_stopping_minh_at_the_lift", "Đã giữ Minh lại: Minh quay lại dìu Hoa xuống thang B", "Bước 12 — Nam bất tỉnh trước cửa buồng thang A: mở cửa, quỳ phía đầu, luồn hai tay dưới nách, kéo lùi thẳng qua cửa"),
             ("14_rautek_04_in_the_stairwell", "Đã kéo Nam vào buồng thang an toàn", "Bước 13 — Đi thang bộ xuống 2 tầng, bám lan can"),
             ("15_going_down_the_stairs", "Đang xuống cầu thang", "Xuống tiếp tới tầng 1, đẩy thanh cửa thoát hiểm ra sân"),
             ("16_at_the_assembly_point", "Đã tới điểm tập kết", "Bước 14 — Báo cáo người điều phối: Nam còn ở buồng thang A"),
@@ -46,6 +46,8 @@ namespace EscapeFire.Tests.PlayMode.XR
         };
 
         private XRVideoRecorder _rec;
+        private bool _recording;
+        protected override bool HumanPace => _recording;
 
         private void OnShot(string name)
         {
@@ -63,6 +65,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             _rec = XRVideoRecorder.Begin(dir);
             _rec.Caption("Phòng Lab 302, tầng 3 — một tủ server sắp bốc cháy");
             ShotTaken += OnShot;
+            _recording = XRInputDriver.ShowHands = true;
             try
             {
                 yield return FullDrill_ThroughVRInputOnly();
@@ -78,6 +81,7 @@ namespace EscapeFire.Tests.PlayMode.XR
             finally
             {
                 ShotTaken -= OnShot;
+                _recording = XRInputDriver.ShowHands = false;
                 string path = _rec.VideoPath;
                 long frames = _rec.Frames;
                 _rec.Stop();

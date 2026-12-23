@@ -21,7 +21,14 @@ namespace EscapeFire.Interactions
 
         public bool IsActivated { get; private set; } = false;
         public bool IsCableCut { get; private set; } = false;
+        /// <summary>Raised by shouting / radio: nobody touched the handle, it stays up.</summary>
+        public bool RaisedByVoice { get; private set; }
         public event Action OnAlarmActivated;
+
+        private void Awake()
+        {
+            if (GetComponent<CallPointHand>() == null) gameObject.AddComponent<CallPointHand>(); // pull it down, or point and press
+        }
 
         /// <summary>Anomaly: signal cable cut, the bell stays silent. The learner must raise the alarm by voice.</summary>
         public void CutCable()
@@ -35,6 +42,7 @@ namespace EscapeFire.Interactions
         {
             if (IsActivated) return;
             IsCableCut = false;
+            RaisedByVoice = true;
             PushAlarmButton();
         }
 
@@ -66,7 +74,7 @@ namespace EscapeFire.Interactions
 
             if (ScoringManager.Instance != null)
             {
-                ScoringManager.Instance.AddScore(10, "Kích hoạt nút nhấn Báo cháy khẩn cấp (+10đ quy trình)");
+                ScoringManager.Instance.AddScore(10, "Gạt cần báo cháy khẩn cấp (+10đ quy trình)");
             }
 
             OnAlarmActivated?.Invoke();

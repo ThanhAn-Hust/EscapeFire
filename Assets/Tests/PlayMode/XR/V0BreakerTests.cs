@@ -57,6 +57,11 @@ namespace EscapeFire.Tests.PlayMode.XR
         public IEnumerator OpenDoor_ThenFullTravel_CutsPower()
         {
             yield return Setup();
+            var power = Object.FindFirstObjectByType<EscapeFire.Hazards.FloorPower>();
+            Assert.GreaterOrEqual(power.Lights.Length, 7, "lab and hall lamps hang on this breaker");
+            Assert.GreaterOrEqual(power.Screens.Length, 12, "and the computer screens");
+            foreach (var l in power.Lights) Assert.IsTrue(l.enabled, l.name + " lit before");
+            foreach (var e in power.Emergency) Assert.IsFalse(e.activeInHierarchy, "battery lights off while there is power");
             yield return OpenDoor();
             Shot("panel_open");
             Assert.Greater(Mathf.Abs(_door.Angle), 80f, "panel door swung open");
@@ -70,6 +75,15 @@ namespace EscapeFire.Tests.PlayMode.XR
             Shot("panel_overview");
             Assert.IsFalse(_breaker.IsPowerOn, "lever pulled through its full travel switches the power off");
             Assert.IsTrue(_lever.IsLatched);
+            yield return Xr.Wait(0.8f);
+            foreach (var l in power.Lights) Assert.IsFalse(l.enabled, l.name + " must be off: the power is cut");
+            foreach (var l in power.Lamps) Assert.IsFalse(l.IsOn, "ceiling panel dark");
+            foreach (var s in power.Screens) Assert.AreSame(power.ScreenOff, s.Renderer.sharedMaterials[s.Slot], s.Renderer.name + " screen black");
+            foreach (var e in power.Emergency) Assert.IsTrue(e.activeInHierarchy, "battery lights took over");
+            Assert.IsFalse(Object.FindFirstObjectByType<EscapeFire.Hazards.ServerCabinets>().LampsOn, "server lamps out");
+            Xr.LookAt(new Vector3(0f, 1.65f, -4f), new Vector3(5f, 1.3f, 4f));
+            yield return Xr.Wait(1f);
+            Shot("room_without_power");
         }
 
         [UnityTest]

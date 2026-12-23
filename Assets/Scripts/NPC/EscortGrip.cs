@@ -25,7 +25,8 @@ namespace EscapeFire.NPC
         private Transform _head;
         private XRBaseInputInteractor _holder;
         private bool _lostHintShown;
-        private float _heldSince;
+        private float _heldSince, _slack;
+        private const float StumbleSlack = 0.7f;
         private Transform _proxy;  // the hand as she feels it: controller jitter filtered out
         private readonly EscapeFire.Interactions.OneEuroFilter3 _filter = new EscapeFire.Interactions.OneEuroFilter3(1.0f, 0.5f);
 
@@ -65,6 +66,7 @@ namespace EscapeFire.NPC
                 }
                 _holder = hand;
                 _heldSince = Time.time;
+                _slack = 0f;
                 if (_proxy == null) _proxy = new GameObject(name + "_SupportHand").transform;
                 _filter.Reset(hand.transform.position);
                 _proxy.position = hand.transform.position;
@@ -81,8 +83,11 @@ namespace EscapeFire.NPC
             _proxy.position = _filter.Filter(_holder.transform.position, Time.deltaTime);
             Vector3 gap = _holder.transform.position - transform.position;
             gap.y = 0f;
-            if (Time.time - _heldSince > 0.6f && gap.magnitude > loseGripDistance)
+            // knees giving way is not the learner's fault: the arm stretches for that second (and until she has caught up)
+            _slack = _npc.NeedsAMoment ? StumbleSlack : Mathf.MoveTowards(_slack, 0f, 0.25f * Time.deltaTime);
+            if (Time.time - _heldSince > 0.6f && gap.magnitude > loseGripDistance + _slack)
             {
+                Debug.Log($"[NPC] grip on Hoa lost at {gap.magnitude:F2} m (slack {_slack:F2})");
                 EscapeFire.Interactions.HandHaptics.Pulse(_holder, 0.8f, 0.25f); // she slipped away
                 Release();
                 EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent("Đi chậm lại! Hoa không theo kịp và đã tuột tay."));

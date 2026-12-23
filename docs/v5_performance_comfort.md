@@ -26,7 +26,7 @@ Chỉ số còn theo dõi: 11 đèn đang bật nhưng chỉ 1 đèn đổ bóng
 
 | Mục | Trạng thái | Kiểm chứng |
 |---|---|---|
-| Vignette khi di chuyển/xoay | ✓ ở cả 5 scene (10 provider) | `V5ComfortTests.EveryScene_Rig_VignetteAndSnapTurn` |
+| Vignette khi di chuyển/xoay | Tắt từ 16/12 sau khi thử trên kính (bật lại: `MovementVignette.On`) | `V5ComfortTests.EveryScene_Rig_NoVignette_SnapTurn` |
 | Snap turn 45°, tắt xoay mượt | ✓ ở cả 5 scene | cùng test trên + `RightStick_TurnsInSnapSteps` (đúng một bước 45°) |
 | Đi cầu thang không giật | ✓ xuống 1 đoạn thang 1,78 m, tối đa 2,8 cm mỗi khung, không có cú giật > 6 cm | `Stairs_DownOneFlight_NoHeadJolts` |
 | Tốc độ theo tư thế (đứng / khom / bò) | ✓ có từ V0 | `V0RigTests` |

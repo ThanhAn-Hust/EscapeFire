@@ -73,7 +73,7 @@ namespace EscapeFire.Scenario
                 DistanceToPanel = electricalPanel != null
                     ? Vector3.Distance(head.position, electricalPanel.transform.position)
                     : float.MaxValue,
-                HeadInSmoke = smoke != null && head.position.y >= smoke.CurrentSmokeHeight,
+                HeadInSmoke = SmokeAir.AtHead(head.position),
                 Crouching = heightDetector != null && heightDetector.IsCrouching,
                 HandToHandleDistance = exitDoor != null ? NearestHandDistance(exitDoor.transform.position) : float.MaxValue,
                 DoorHot = exitDoor != null && exitDoor.IsDoorHot,
@@ -97,7 +97,8 @@ namespace EscapeFire.Scenario
         {
             _said.TryGetValue(trigger, out int before);
             _said[trigger] = before + 1;
-            bool mastered = _skills != null && _skills.IsMastered(SocraticRules.SkillOf(trigger));
+            // in the exam the question may be asked, the answer is never given away
+            bool mastered = GameSession.Mode == TrainingMode.Exam || _skills != null && _skills.IsMastered(SocraticRules.SkillOf(trigger));
             controller.SetAIMentorGuidance(SocraticRules.LineFor(trigger, before, mastered));
         }
 

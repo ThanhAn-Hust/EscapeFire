@@ -161,6 +161,49 @@ def escape_plan():
     im.save(os.path.join(OUT, "EF_Sign_EscapePlan.png"))
 
 
+def server_power():
+    """No words: lightning triangle - cable - server cabinet = this switch cuts the power of the servers."""
+    im = Image.new("RGB", (900, 420), WHITE)
+    d = ImageDraw.Draw(im)
+    # hazard border
+    for i in range(-420, 1320, 60):
+        d.polygon([(i, 420), (i + 30, 420), (i + 450, 0), (i + 420, 0)], fill=DARK)
+    im2 = Image.new("RGB", (900, 420), (250, 200, 0))
+    mask = Image.new("L", (900, 420), 255)
+    m = ImageDraw.Draw(mask)
+    for i in range(-420, 1320, 60):
+        m.polygon([(i, 420), (i + 30, 420), (i + 450, 0), (i + 420, 0)], fill=0)
+    im.paste(im2, (0, 0), mask)
+    d = ImageDraw.Draw(im)
+    d.rectangle([28, 28, 872, 392], fill=WHITE)
+    electric_triangle(d, 215, 215, 160)
+    d.line([(400, 250), (450, 250), (450, 210), (510, 210), (510, 250), (585, 250)], fill=(230, 110, 0), width=20, joint="curve")
+    x0, y0, x1, y1 = 600, 62, 820, 360
+    d.rounded_rectangle([x0, y0, x1, y1], 14, fill=DARK)
+    for k in range(5):
+        y = y0 + 22 + k * 53
+        d.rounded_rectangle([x0 + 18, y, x1 - 18, y + 40], 6, fill=(205, 212, 220))
+        d.ellipse([x1 - 58, y + 12, x1 - 42, y + 28], fill=(20, 170, 60))
+        d.ellipse([x1 - 86, y + 12, x1 - 70, y + 28], fill=(20, 170, 60))
+        d.line([(x0 + 34, y + 20), (x0 + 110, y + 20)], fill=DARK, width=6)
+    im.save(os.path.join(OUT, "EF_Sign_ServerPower.png"))
+
+
+def electric_triangle(d, cx, cy, s):
+    """ISO 7010 W012: black bolt in a yellow triangle."""
+    tri = lambda k: [(cx, cy - s * k), (cx + s * 1.0 * k, cy + s * 0.78 * k), (cx - s * 1.0 * k, cy + s * 0.78 * k)]
+    d.polygon(tri(1.0), fill=DARK)
+    d.polygon(tri(0.84), fill=(250, 200, 0))
+    P = lambda x, y: (cx + x * s, cy + y * s)
+    d.polygon([P(0.13, -0.5), P(-0.24, 0.16), P(-0.02, 0.16), P(-0.12, 0.42), P(-0.2, 0.38), P(-0.13, 0.62), P(0.08, 0.46), P(0.0, 0.45), P(0.22, 0.02), P(-0.01, 0.02), P(0.24, -0.42)], fill=DARK)
+
+
+def electric():
+    im = Image.new("RGB", (512, 512), WHITE)
+    electric_triangle(ImageDraw.Draw(im), 256, 285, 235)
+    im.save(os.path.join(OUT, "EF_Sign_Electric.png"))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for direction in ("left", "right", "down"):
@@ -168,4 +211,6 @@ if __name__ == "__main__":
     assembly()
     elevator_no()
     escape_plan()
+    electric()
+    server_power()
     print("signs ->", os.path.abspath(OUT))

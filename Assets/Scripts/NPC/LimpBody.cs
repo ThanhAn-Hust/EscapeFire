@@ -17,7 +17,7 @@ namespace EscapeFire.NPC
         private sealed class Link
         {
             public Transform Bone, Child;
-            public Quaternion Rest;
+            public Quaternion Rest, First, Goal;
             public float Length, MaxAngle, Stiffness, Gravity;
             public Vector3 Tip, Vel;
             public bool Init;
@@ -59,7 +59,38 @@ namespace EscapeFire.NPC
             Transform c = child == HumanBodyBones.LastBone ? null : anim.GetBoneTransform(child);
             float length = c != null ? Vector3.Distance(b.position, c.position) : 0.18f; // head: about its own height
             if (length < 0.02f) return;
-            _links.Add(new Link { Bone = b, Child = c, Rest = b.localRotation, Length = length, MaxAngle = maxAngle, Stiffness = stiffness, Gravity = gravity });
+            _links.Add(new Link { Bone = b, Child = c, Rest = b.localRotation, First = b.localRotation, Goal = b.localRotation, Length = length, MaxAngle = maxAngle, Stiffness = stiffness, Gravity = gravity });
+        }
+
+        /// <summary>
+        /// Lying on the side (recovery position): the upper knee drawn up so he cannot roll back, the upper arm bent in
+        /// front of the face, the lower arm out. <paramref name="onLeft"/>: he lies on his left side.
+        /// </summary>
+        public void RecoveryPosition(bool onLeft)
+        {
+            var anim = GetComponentInChildren<Animator>();
+            if (anim == null) return;
+            Vector3 right = anim.transform.right;
+            Turn(anim, onLeft ? HumanBodyBones.RightUpperLeg : HumanBodyBones.LeftUpperLeg, right, -72f);
+            Turn(anim, onLeft ? HumanBodyBones.RightLowerLeg : HumanBodyBones.LeftLowerLeg, right, 80f);
+            Turn(anim, onLeft ? HumanBodyBones.RightUpperArm : HumanBodyBones.LeftUpperArm, right, -78f);
+            Turn(anim, onLeft ? HumanBodyBones.RightLowerArm : HumanBodyBones.LeftLowerArm, right, -95f);
+            Turn(anim, onLeft ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm, right, -80f);
+            Turn(anim, HumanBodyBones.Neck, right, -10f); // head tilted back: the airway stays open
+        }
+
+        /// <summary>Straight on the back again, arms along the body (on the stretcher).</summary>
+        public void Straighten()
+        {
+            foreach (var l in _links) l.Goal = l.First;
+        }
+
+        private void Turn(Animator anim, HumanBodyBones bone, Vector3 axis, float degrees)
+        {
+            var b = anim.GetBoneTransform(bone);
+            foreach (var l in _links)
+                if (l.Bone == b)
+                    l.Goal = Quaternion.Inverse(b.parent.rotation) * (Quaternion.AngleAxis(degrees, axis) * (b.parent.rotation * l.First));
         }
 
         private void LateUpdate()
@@ -70,6 +101,7 @@ namespace EscapeFire.NPC
             float maxSwing = 0f;
             foreach (var l in _links)
             {
+                l.Rest = Quaternion.RotateTowards(l.Rest, l.Goal, 110f * dt);
                 l.Bone.localRotation = l.Rest; // the pose under wherever the body is now
                 Vector3 origin = l.Bone.position;
                 Vector3 restDir = l.Child != null ? (l.Child.position - origin).normalized : l.Bone.up;

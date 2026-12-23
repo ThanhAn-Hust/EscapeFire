@@ -57,6 +57,18 @@ namespace EscapeFire.Scenario
             }
         }
 
+        /// <summary>What the caller says about one item when nothing can listen to the learner's own voice.</summary>
+        public static string Report(Item i)
+        {
+            switch (i)
+            {
+                case Item.Address: return "Alo 114, có cháy ở tòa B1, Đại học Bách khoa Hà Nội, số 1 Đại Cồ Việt.";
+                case Item.Floor: return "Ở phòng Lab 302, tầng 3.";
+                case Item.What: return "Tủ server đang cháy, cháy thiết bị điện.";
+                default: return "Có một người bị ngất ở hành lang.";
+            }
+        }
+
         private void Check(Item i, bool matched, List<Item> added)
         {
             if (matched && _heard.Add(i)) added.Add(i);

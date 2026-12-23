@@ -10,6 +10,9 @@ namespace EscapeFire.NPC
         CoughHunch,       // smoke: one hand over mouth and nose, bent forward
         SitSlumped,       // overcome by smoke: sitting on the floor, head down
         PressButton,      // jabbing the lift call button
+        OneKnee,          // half way up from the floor (or kneeling beside somebody): one foot flat, one knee down
+        WeakStand,        // on her feet but bent over with giving knees; walking takes over from here (ProceduralWalk.Weak)
+        KneelTending,     // kneeling beside somebody, both arms reaching down to them
     }
 
     /// <summary>
@@ -32,15 +35,22 @@ namespace EscapeFire.NPC
         private Transform _model, _hips, _footL, _footR;
         private float _modelY, _restLowest, _t, _duration;
         private ProceduralWalk _walk;
-        private bool _ready;
+        private bool _ready, _tried;
+        private float _nextCough, _cough;
 
         public BodyPose Current { get; private set; } = BodyPose.None;
         public bool Blending => _ready && _t < _duration;
+        /// <summary>Poses the walk cycle carries on from.</summary>
+        private bool Walks => Current == BodyPose.None || Current == BodyPose.WeakStand;
         /// <summary>0..1 extra elbow straightening on top of PressButton (the jabbing arm).</summary>
         public float Jab { get; set; }
 
-        private void Awake()
+        private void Awake() => Init();
+
+        private void Init()
         {
+            if (_tried) return;
+            _tried = true;
             var anim = GetComponentInChildren<Animator>(); // the active model (NPC roots hold several, one shown)
             if (anim == null || anim.avatar == null || !anim.avatar.isHuman) return;
             _model = anim.transform;
@@ -57,7 +67,7 @@ namespace EscapeFire.NPC
             for (int i = 0; i < _bone.Length; i++) if (_bone[i] != null) _rest[i] = _bone[i].localRotation;
             _modelY = _model.localPosition.y;
             _restLowest = Lowest();
-            _walk = GetComponentInChildren<ProceduralWalk>();
+            _walk = GetComponentInChildren<ProceduralWalk>(true);
         }
 
         private void Map(Animator a, B b, HumanBodyBones h) => _bone[(int)b] = a.GetBoneTransform(h);
@@ -65,6 +75,7 @@ namespace EscapeFire.NPC
         /// <summary>Blends to <paramref name="pose"/> in <paramref name="seconds"/>.</summary>
         public void Set(BodyPose pose, float seconds)
         {
+            Init();
             Current = pose;
             if (!_ready) return;
             for (int i = 0; i < _now.Length; i++) _from[i] = _now[i];
@@ -77,7 +88,7 @@ namespace EscapeFire.NPC
         private void LateUpdate()
         {
             if (!_ready) return;
-            if (Current == BodyPose.None && !Blending)
+            if (Walks && !Blending)
             {
                 if (_walk != null && !_walk.enabled) _walk.enabled = true;
                 return; // the walk cycle owns the bones
@@ -86,12 +97,14 @@ namespace EscapeFire.NPC
             float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_t / _duration));
             Vector3 right = transform.right, fwd = transform.forward;
             _model.localPosition = new Vector3(_model.localPosition.x, _modelY, _model.localPosition.z);
+            float breath = Breath();
             for (int i = 0; i < _bone.Length; i++)
             {
                 if (_bone[i] == null) continue;
                 _now[i] = Vector2.Lerp(_from[i], _to[i], k);
                 Vector2 a = _now[i];
                 if (Current == BodyPose.PressButton && k >= 1f && i == (int)B.LowerArmR) a.x += 35f * Jab;
+                if (i == (int)B.Spine) a.x += breath; else if (i == (int)B.Neck) a.x += breath * 0.7f;
                 _bone[i].localRotation = _rest[i];
                 if (Mathf.Abs(a.x) > 0.01f) _bone[i].Rotate(right, a.x, Space.World);
                 if (Mathf.Abs(a.y) > 0.01f) _bone[i].Rotate(fwd, a.y, Space.World);
@@ -100,12 +113,23 @@ namespace EscapeFire.NPC
             var lp = _model.localPosition;
             lp.y = _modelY + (_restLowest - Lowest());
             _model.localPosition = lp;
-            if (Current == BodyPose.None && !Blending)
+            if (Walks && !Blending)
             {
                 _model.localPosition = new Vector3(lp.x, _modelY, lp.z);
                 for (int i = 0; i < _bone.Length; i++) if (_bone[i] != null) _bone[i].localRotation = _rest[i];
-                if (_walk != null) _walk.enabled = true;
+                if (_walk != null) { _walk.enabled = true; _walk.Apply(); }
             }
+        }
+
+        /// <summary>Nobody sits or kneels frozen: heavy breathing, and somebody overcome by smoke coughs now and then.</summary>
+        private float Breath()
+        {
+            if (Current != BodyPose.SitSlumped && Current != BodyPose.KneelTending && Current != BodyPose.OneKnee) return 0f;
+            float breath = 1.8f * Mathf.Sin(Time.time * 2.1f);
+            if (Current != BodyPose.SitSlumped) return breath;
+            if (Time.time > _nextCough) { _nextCough = Time.time + Random.Range(4f, 8f); _cough = 1f; }
+            _cough = Mathf.MoveTowards(_cough, 0f, Time.deltaTime / 1.2f);
+            return breath + Mathf.Abs(Mathf.Sin(_cough * Mathf.PI * 3f)) * _cough * 10f;
         }
 
         /// <summary>Height of the lowest body point above this object's origin (feet, knees, or the seat).</summary>
@@ -140,6 +164,22 @@ namespace EscapeFire.NPC
                     T(B.UpperLegL, -115f, -6f); T(B.UpperLegR, -115f, 6f); T(B.LowerLegL, 85f, 0f); T(B.LowerLegR, 85f, 0f); // knees up, feet flat
                     T(B.Spine, 28f, 0f); T(B.Neck, 35f, 0f);
                     T(B.UpperArmL, -45f, 0f); T(B.UpperArmR, -45f, 0f); T(B.LowerArmL, -20f, 0f); T(B.LowerArmR, -20f, 0f);
+                    break;
+                case BodyPose.OneKnee:
+                    T(B.UpperLegL, -88f, -4f); T(B.LowerLegL, 88f, 0f); T(B.UpperLegR, -8f, 4f); T(B.LowerLegR, 98f, 0f);
+                    T(B.Spine, 30f, 0f); T(B.Neck, 22f, 0f);
+                    T(B.UpperArmL, -40f, 0f); T(B.LowerArmL, -35f, 0f); T(B.UpperArmR, -15f, 0f); T(B.LowerArmR, -20f, 0f); // a hand on the raised knee
+                    break;
+                case BodyPose.WeakStand:
+                    T(B.Spine, ProceduralWalk.WeakSpine, 0f); T(B.Neck, ProceduralWalk.WeakNeck, 0f);
+                    T(B.UpperLegL, ProceduralWalk.WeakThigh, 0f); T(B.UpperLegR, ProceduralWalk.WeakThigh, 0f);
+                    T(B.LowerLegL, ProceduralWalk.WeakKnee, 0f); T(B.LowerLegR, ProceduralWalk.WeakKnee, 0f);
+                    T(B.UpperArmL, -12f, 0f); T(B.UpperArmR, -12f, 0f); T(B.LowerArmL, -25f, 0f); T(B.LowerArmR, -25f, 0f);
+                    break;
+                case BodyPose.KneelTending:
+                    T(B.UpperLegL, -88f, -4f); T(B.LowerLegL, 88f, 0f); T(B.UpperLegR, -8f, 4f); T(B.LowerLegR, 98f, 0f);
+                    T(B.Spine, 24f, 0f); T(B.Neck, 16f, 0f);
+                    T(B.UpperArmL, -62f, 6f); T(B.LowerArmL, -18f, 0f); T(B.UpperArmR, -62f, -6f); T(B.LowerArmR, -18f, 0f);
                     break;
                 case BodyPose.PressButton:
                     T(B.UpperArmR, -80f, 0f); T(B.LowerArmR, -25f, 0f); T(B.Spine, 8f, 0f);

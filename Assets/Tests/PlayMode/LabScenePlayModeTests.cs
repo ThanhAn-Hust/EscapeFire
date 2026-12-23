@@ -93,6 +93,7 @@ namespace EscapeFire.Tests.PlayMode
                 Bounds b = r.bounds;
                 bool inside = b.center.x > _room.min.x && b.center.x < _room.max.x && b.center.z > _room.min.z && b.center.z < _room.max.z;
                 if (!inside || r.name.Contains("Smoke")) continue;
+                if (r.name is "Upper" or "Parapet" or "FarGround") continue; // the storeys over the lab and the ground far below it
                 if (b.max.y < _room.min.y - 0.05f || b.min.y > ceilingY + 0.05f)
                     problems.Add($"'{r.name}' at y {b.min.y:F2}..{b.max.y:F2}");
             }

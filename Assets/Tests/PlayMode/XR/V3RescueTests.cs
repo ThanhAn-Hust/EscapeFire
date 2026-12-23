@@ -13,7 +13,7 @@ namespace EscapeFire.Tests.PlayMode.XR
 {
     /// <summary>
     /// V3 — rescue skills done with simulated VR input only: wet towel at the tap, the 114 radio call (push-to-talk at
-    /// the mouth), the Rautek drag of an unconscious victim into the stairwell, stopping Minh at the lift.
+    /// the mouth), the drag of an unconscious victim into the stairwell, stopping Minh at the lift.
     /// Speech-to-text is the one sensor replaced: a fake STT returns the sentence the learner "says" (as the real
     /// STT adapter would), everything else goes through the XR rig and XRI.
     /// </summary>
@@ -72,16 +72,18 @@ namespace EscapeFire.Tests.PlayMode.XR
                 yield return GripAt(Hand.Right, r, 0.4f);
                 Transform head = Xr.Camera.transform;
 
-                // PTT pressed with the radio at the chest: the microphone does not pick it up
+                // not keyed: nobody hears it
                 yield return Xr.MoveHand(Hand.Right, head.position + head.forward * 0.3f + Vector3.down * 0.5f, Xr.HandRotation(Hand.Right), 0.4f);
-                Xr.Trigger(Hand.Right, 1f);
-                yield return Xr.Wait(0.3f);
-                Assert.IsFalse(radio.IsTransmitting || stt.Listening, "not transmitting far from the mouth");
                 stt.Say("Cháy phòng server tầng 3");
                 yield return Xr.Wait(0.1f);
+                Assert.IsFalse(call.Started || radio.IsTransmitting || stt.Listening, "nobody heard it");
+                // at the chest, where a headset player holds it, the button works too
+                Xr.Trigger(Hand.Right, 1f);
+                yield return Xr.Wait(0.3f);
+                Assert.IsTrue(radio.IsTransmitting && stt.Listening, "push-to-talk works at the chest");
                 Xr.Trigger(Hand.Right, 0f);
-                Assert.IsFalse(call.Started, "nobody heard it");
-                yield return Xr.Wait(4.5f);
+                yield return Xr.Wait(0.2f);
+                Assert.IsFalse(stt.Listening, "button released: the microphone closes");
 
                 // radio at the mouth, hold PTT, report (forgetting the floor)
                 yield return Xr.MoveHand(Hand.Right, WetTowel.Mouth(head) + head.forward * 0.04f, Quaternion.LookRotation(-head.forward), 0.5f);
@@ -105,6 +107,52 @@ namespace EscapeFire.Tests.PlayMode.XR
             }
         }
 
+        /// <summary>Headset playtest 16/12: radio in the right hand, the left index presses the red button; no microphone.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Radio_RedButton_WithOtherHand_NoSpeechRecognition_FinishesTheCall()
+        {
+            yield return LoadLab(TrainingMode.Guided);
+            Assert.IsNull(SpeechServices.Input, "this scene has no speech recognition");
+            var radio = Rescue("RadioDock/Radio").GetComponent<Radio>();
+            var call = Call114Dialogue.Instance;
+            Vector3 r = radio.transform.position;
+            yield return StandAt(new Vector3(r.x, 1.6f, -6.3f), r);
+            yield return GripAt(Hand.Right, r, 0.4f);
+            Transform head = Xr.Camera.transform;
+            yield return Xr.MoveHand(Hand.Right, head.position + head.forward * 0.42f + Vector3.down * 0.2f, Xr.HandRotation(Hand.Right), 0.4f);
+            yield return Xr.Wait(0.4f);
+            var button = radio.transform.Find("PTT");
+            Vector3 outward = (button.position - radio.transform.position); outward -= Vector3.Project(outward, radio.transform.up);
+            outward = outward.normalized;
+            Quaternion rot = Quaternion.LookRotation(-outward);
+            for (int press = 0; press < 4; press++)
+            {
+                Xr.SetHand(Hand.Left, button.position + outward * 0.3f, rot);
+                yield return Xr.Wait(0.4f);
+                Vector3 tip = PokeTip(Hand.Left).position - Xr.HandPosition(Hand.Left);
+                Assert.IsFalse(radio.ButtonPressed, "finger away from the button");
+                yield return Xr.MoveHand(Hand.Left, button.position + outward * 0.006f - tip, rot, 0.4f);
+                Xr.Grip(Hand.Left, press == 1); // squeezing with the pressing hand must not steal the radio
+                yield return Xr.Wait(1.0f);
+                if (press == 0) Shot("radio_02_red_button_pressed");
+                Assert.IsTrue(radio.ButtonPressed && radio.IsTransmitting, $"press {press}: the red button works with a finger");
+                Xr.Grip(Hand.Left, false);
+                yield return Xr.MoveHand(Hand.Left, button.position + outward * 0.2f - tip, rot, 0.3f);
+                yield return Xr.Wait(0.3f);
+                Assert.IsFalse(radio.IsTransmitting, "released");
+                if (press == 0) Shot("radio_03_my_line");
+                yield return Xr.Wait(Call114Dialogue.AnswerDelay);
+                if (press == 0) Shot("radio_04_114_answers");
+                if (press == 0)
+                {
+                    Vector3 v = Xr.Camera.WorldToViewportPoint(EscapeFire.UI.ViewSubtitle.Instance.Panel.position);
+                    Assert.IsTrue(v.z > 0f && v.x > 0.1f && v.x < 0.9f && v.y > 0.1f && v.y < 0.9f, "the operator's answer is in sight while looking at the radio: " + v);
+                }
+            }
+            Assert.IsTrue(call.IsComplete, "four presses say the four things 114 needs");
+            Shot("radio_05_complete");
+        }
+
         [UnityTest, Timeout(300000)]
         public IEnumerator Rautek_TwoHandsRequired_DragIntoStairwell_HeadKeptLow()
         {
@@ -119,7 +167,21 @@ namespace EscapeFire.Tests.PlayMode.XR
             Xr.Grip(Hand.Right, false);
             yield return Xr.Wait(0.2f);
 
-            yield return RautekIntoStairwellA(v, "rautek_");
+            yield return DragIntoStairwellA(v, "rautek_");
+            yield return CareFor(v, "rautek_");
+            // nobody leaves him there: the stretcher team comes up the stairs and carries him down
+            yield return StickWalk(new Vector3(0.75f, 0f, -11.6f)); // makes room, back in the hall
+            Body(180f);
+            float t0 = Time.time;
+            while (!v.WithRescuers && Time.time - t0 < 60f) yield return null;
+            Assert.IsTrue(v.WithRescuers, "the stretcher team has him");
+            Debug.Log($"[Stretcher] took him over after {Time.time - t0:F1} s");
+            for (float t = 0f; v.transform.position.y > -7.5f; t += Time.deltaTime)
+            {
+                Assert.Less(t, 60f, $"carried down the stairs (now at {v.transform.position})");
+                yield return null;
+            }
+            Debug.Log($"[Stretcher] on the ground floor after {Time.time - t0:F1} s");
         }
 
         /// <summary>
@@ -218,7 +280,30 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return Xr.Wait(0.3f);
             Shot("minh_01_at_the_lift");
             yield return StopMinh("minh_02_stopped");
-            yield return Xr.Wait(6f);
+            // he steps, one leg then the other: the angle between the thighs opens both ways while he covers ground
+            var legs = minh.GetComponentsInChildren<Transform>();
+            Transform left = System.Array.Find(legs, x => x.name == "UpperLeg_L"), right = System.Array.Find(legs, x => x.name == "UpperLeg_R");
+            Transform kneeL = System.Array.Find(legs, x => x.name == "LowerLeg_L"), kneeR = System.Array.Find(legs, x => x.name == "LowerLeg_R");
+            float ahead = 0f, behind = 0f, walked = 0f, bent = 0f;
+            Transform footL = System.Array.Find(legs, x => x.name == "Ankle_L");
+            int steps = 0, lead = 0;
+            Vector3 last = minh.transform.position;
+            for (float t = 0f; minh.InBuilding && t < 30f; t += Time.deltaTime) // the length of the hall, then the door
+            {
+                yield return null;
+                walked += Vector3.Distance(last, minh.transform.position);
+                last = minh.transform.position;
+                float d = Vector3.Dot((kneeL.position - left.position) - (kneeR.position - right.position), minh.transform.forward);
+                ahead = Mathf.Max(ahead, d); behind = Mathf.Min(behind, d);
+                bent = Mathf.Max(bent, Vector3.Angle(kneeL.position - left.position, footL.position - kneeL.position));
+                int now = d > 0.1f ? 1 : d < -0.1f ? -1 : lead;
+                if (now != lead) { lead = now; steps++; if (steps == 4) Shot("minh_03_walking"); }
+            }
+            Debug.Log($"[Minh] walked {walked:F1} m in {steps} steps, left knee ahead {ahead:F2} / behind {-behind:F2} m, knee bends {bent:F0} deg");
+            Assert.Greater(bent, 25f, "the knee bends");
+            Assert.Greater(ahead, 0.15f, "left leg steps forward");
+            Assert.Greater(-behind, 0.15f, "right leg steps forward");
+            Assert.Greater(steps, walked, "at least a step a metre: he walks, he does not slide");
             Assert.IsFalse(minh.Trapped);
             Assert.IsFalse(minh.InBuilding, "he went down the stairs");
             Assert.IsFalse(ElevatorTrap.ElevatorUsedThisSession, "the learner never called the lift");
@@ -229,7 +314,7 @@ namespace EscapeFire.Tests.PlayMode.XR
         {
             yield return Setup(TrainingMode.Guided, new Vector3(0.2f, 0f, -8.3f), 180f);
             var minh = Object.FindFirstObjectByType<PanicRunner>();
-            yield return Xr.Wait(16f);
+            for (float t = 0f; !minh.Trapped && t < 45f; t += Time.deltaTime) yield return null;
             Assert.IsTrue(minh.Trapped, "nobody stopped him: he took the lift and is stuck");
         }
     }

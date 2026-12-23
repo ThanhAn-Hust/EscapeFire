@@ -45,6 +45,7 @@ namespace EscapeFire.EditorTools
         {
             var lesson = EditorSceneManager.OpenScene(LESSON, OpenSceneMode.Single);
             Lesson(log);
+            ElectricsBuilder.LessonCallPoint(log);
             EditorSceneManager.MarkSceneDirty(lesson);
             EditorSceneManager.SaveScene(lesson);
         }
@@ -79,8 +80,8 @@ namespace EscapeFire.EditorTools
             LabDesks(root);
             LabWalls(root);
             Corridor(root);
-            Stairs(root, "StairwellA", new Vector3(0f, 0f, -13.2f), Vector3.back, 1);
-            Stairs(root, "StairwellB", new Vector3(3.0f, 0f, -10.5f), Vector3.right, 1);
+            Stairs(root, "StairwellA", BuildingBuilder.StairDoorA, Vector3.back, 1);
+            Stairs(root, "StairwellB", BuildingBuilder.StairDoorB, Vector3.right, 1);
             Yard(root);
             int n = 0;
             foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
@@ -89,6 +90,7 @@ namespace EscapeFire.EditorTools
                 n++;
             }
             log.Add($"building filler: {n} renderers");
+            ElectricsBuilder.Build(log); // after the filler: its TV screens go dark with the breaker too
         }
 
         private static Transform NewRoot()
@@ -158,7 +160,7 @@ namespace EscapeFire.EditorTools
                 Item(g, DESK + "Book_Group_03", new Vector3(8.72f, 2.28f, z - 0.25f), -90f);
                 Item(g, DESK + "Book_Group_06", new Vector3(8.72f, 2.28f, z + 0.3f), -90f);
             }
-            Hang(g, WALL + "Certificate_01", new Vector3(8.89f, 2.2f, 2.3f), Vector3.left);
+            Hang(g, WALL + "Certificate_01", new Vector3(8.89f, 2.2f, -0.95f), Vector3.left);
             Hang(g, WALL + "CorkBoard_01", new Vector3(8.89f, 2.45f, -2.3f), Vector3.left);
             foreach (float x in new[] { -6.5f, 6.5f })
             {
@@ -177,19 +179,16 @@ namespace EscapeFire.EditorTools
         private static void Corridor(Transform root)
         {
             var g = Group(root, "Corridor");
-            // inner faces x +-2.9, z -7.1 .. -13.1; doors at z -10.5 (x walls) and x 0 (end wall)
-            Hang(g, WALL + "CorkBoard_03", new Vector3(-2.89f, 1.8f, -8.5f), Vector3.right);
-            Poster(g, "EF_Poster_PASS", new Vector3(-2.89f, 1.8f, -12.5f), Vector3.right);
-            Hang(g, WALL + "CorkBoard_01", new Vector3(2.89f, 1.8f, -9.2f), Vector3.left);
-            Poster(g, "EF_Poster_4TaiCho", new Vector3(2.89f, 1.8f, -12.5f), Vector3.left);
-            Poster(g, "EF_Poster_114", new Vector3(-1.9f, 1.8f, -13.09f), Vector3.forward);
-            var tray = M("EF_CableTray", new Color(0.5f, 0.52f, 0.55f), 0.4f, 0.5f);
-            var pipe = M("EF_PipeGrey", new Color(0.72f, 0.73f, 0.75f), 0.5f, 0.4f);
-            Box(g, "CableTray", new Vector3(-2.65f, 4.1f, -10.1f), new Vector3(0.22f, 0.07f, 5.9f), tray);
-            foreach (float x in new[] { 2.55f, 2.75f })
-                BuildingBuilder.Cylinder(g, "Pipe", new Vector3(x, 4.2f, -7.15f), new Vector3(x, 4.2f, -13.05f), 0.09f, pipe);
-            Item(g, MISC + "Plant_08", new Vector3(2.5f, 0f, -12.7f), 0f);
-            Item(g, MISC + "Plant_06", new Vector3(-2.5f, 0f, -12.7f), 140f, true, 0.7f);
+            // north wall z -7.1 (lab door x -1..1), ends x +-8.9, windows in the south wall
+            Hang(g, WALL + "CorkBoard_03", new Vector3(-4.4f, 1.75f, -7.11f), Vector3.back);
+            Hang(g, WALL + "CorkBoard_01", new Vector3(4.6f, 1.75f, -7.11f), Vector3.back);
+            Hang(g, WALL + "CorkBoard_02", new Vector3(7.2f, 1.75f, -7.11f), Vector3.back);
+            Hang(g, WALL + "TV_Wall_01", new Vector3(-7.2f, 2.1f, -7.11f), Vector3.back);
+            Poster(g, "EF_Poster_PASS", new Vector3(-8.89f, 1.75f, -8.4f), Vector3.right);
+            Poster(g, "EF_Poster_4TaiCho", new Vector3(8.89f, 1.75f, -8.4f), Vector3.left);
+            Poster(g, "EF_Poster_114", new Vector3(-1.35f, 1.75f, -13.09f), Vector3.forward);
+            Item(g, MISC + "Bin_02", new Vector3(2.55f, 0f, -12.8f), 0f);
+            Item(g, MISC + "Bin_02", new Vector3(-3.1f, 0f, -7.4f), 0f);
         }
 
         /// <summary>
@@ -226,25 +225,23 @@ namespace EscapeFire.EditorTools
             var g = Group(root, "Yard");
             float y = BuildingBuilder.GroundY;
             for (float z = -5.5f; z <= 5.5f; z += 1.6f)
-                foreach (float x in new[] { -9.9f, 9.9f })
+                foreach (float x in new[] { -9.9f })
                     Item(g, "Props/Exterior/SM_Prop_Small_Hedge_01", new Vector3(x, y, z), 90f);
             var rng = new System.Random(23);
             int placed = 0;
-            for (int tries = 0; tries < 400 && placed < 60; tries++)
+            for (int tries = 0; tries < 900 && placed < 110; tries++)
             {
-                var p = new Vector2(-16f + (float)rng.NextDouble() * 32f, -37f + (float)rng.NextDouble() * 28f);
+                var p = new Vector2(-24f + (float)rng.NextDouble() * 54f, -38.5f + (float)rng.NextDouble() * 40f);
                 // off the path to the gate, and off the assembly point
-                if (p.x > -5.5f && p.x < 0.5f) continue;
-                if (Vector2.Distance(p, new Vector2(-7f, -23f)) < 4.5f) continue;
-                if (Mathf.Abs(p.x) < 10f && p.y > -17f) continue;
+                if (p.x > -6.5f && p.x < -0.5f && p.y < -26f) continue;
+                if (p.x > -14.5f && p.x < 12.5f && p.y > -32.2f) continue;     // forecourt and drive
+                if (p.x > -12.5f && p.y > -8f) continue;                        // the building
                 string model = placed % 10 == 0 ? "Props/Exterior/SM_Prop_Flowers_01" :
                     placed % 10 == 5 ? "Generic/SM_Generic_Small_Rocks_0" + (1 + rng.Next(5)) : "Generic/SM_Generic_Grass_Patch_0" + (1 + rng.Next(3));
                 Item(g, model, new Vector3(p.x, y, p.y), rng.Next(360), true, model.Contains("Grass") ? 0.35f : 1f);
                 placed++;
             }
-            Item(g, "Props/Exterior/SM_Prop_Trashbin_01", new Vector3(-12f, y, -18.5f), 90f);
-            Item(g, "Props/Exterior/SM_Prop_Outdoor_Seat_01", new Vector3(9f, y, -26f), -90f);
-            Item(g, "Props/Exterior/SM_Prop_Outdoor_Seat_01", new Vector3(10.5f, y, -29f), -60f);
+            Item(g, "Props/Exterior/SM_Prop_Trashbin_01", new Vector3(-13.2f, y, -18.5f), 90f);
         }
 
         // ------------------------------------------------------------------ lesson room
@@ -263,8 +260,8 @@ namespace EscapeFire.EditorTools
             Item(root, MISC + "Whiteboard_02", new Vector3(5.4f, 0f, -1.4f), -90f);
             Item(root, MISC + "Plant_08", new Vector3(-5.6f, 0f, 4.6f), 0f);
             Item(root, MISC + "Plant_12", new Vector3(5.6f, 0f, 1.5f), 0f);
-            Hang(root, WALL + "CorkBoard_02", new Vector3(-5.97f, 1.8f, -1.6f), Vector3.right);
-            Hang(root, WALL + "Clock_01", new Vector3(-5.97f, 2.5f, 0f), Vector3.right);
+            Hang(root, WALL + "CorkBoard_02", new Vector3(-5.97f, 1.8f, -2.4f), Vector3.right);
+            Hang(root, WALL + "Clock_01", new Vector3(-5.97f, 2.5f, 1.05f), Vector3.right);
             Hang(root, WALL + "Certificate_01", new Vector3(-3.4f, 1.9f, -4.97f), Vector3.forward);
             Projector(root, new Vector3(0f, 2.75f, 0f), 3.2f);
             // between the station boards on the north wall: what the learner faces

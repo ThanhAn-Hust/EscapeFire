@@ -24,12 +24,26 @@ namespace EscapeFire.Hazards
 
         private Transform _head;
         private Material _mat;
+        private ParticleSystem _puffs;
+
+        private void OnEnable() => SmokeAir.Add(this);
+        private void OnDisable() => SmokeAir.Remove(this);
 
         /// <summary>0 = clear air, 1 = as thick as the fire room.</summary>
         public float Thickness { get; private set; }
         public Bounds Space => space;
         /// <summary>Smoke layer bottom (world y): high when thin, low when thick.</summary>
-        public float LayerBottom => Mathf.Lerp(space.max.y - 0.2f, space.min.y + 1.0f, Thickness);
+        public float LayerBottom
+        {
+            get
+            {
+                // as thick as an open door lets it get, it hangs at head height. In a stairwell smoke rises and collects in
+                // the top storey; only a flooded one (blocked by the AI) is full all the way down.
+                float low = space.min.y + 1f, topStorey = Mathf.Max(low, space.max.y - 3.5f);
+                float leaked = Mathf.Lerp(space.max.y - 0.2f, topStorey, Mathf.Clamp01(Thickness * 1.35f));
+                return Mathf.Lerp(leaked, low, Mathf.InverseLerp(0.78f, 0.92f, Thickness));
+            }
+        }
 
         public void Configure(Bounds b, SmokeDensityController room, SmokeZone upstream, ExitDoor[] exits, PushBarDoor[] doors, Transform smokeLayer)
         {
@@ -65,6 +79,19 @@ namespace EscapeFire.Hazards
                     _mat.SetColor("_BaseColor", new Color(smokeColor.r, smokeColor.g, smokeColor.b, Mathf.Lerp(0f, 0.7f, Thickness)));
                     r.enabled = Thickness > 0.02f;
                 }
+            }
+
+            // rolling puffs at the underside of the layer: a flat slab alone does not read as smoke
+            if (_puffs == null && Thickness > 0.05f)
+                _puffs = SmokePuffs.Make(transform, "SmokePuffs", new Vector3(space.center.x, space.max.y - 0.3f, space.center.z), Quaternion.identity,
+                    ParticleSystemShapeType.Box, new Vector3(space.size.x * 0.92f, 0.3f, space.size.z * 0.85f),
+                    new ParticleSystem.MinMaxCurve(1.1f, 2.0f), new ParticleSystem.MinMaxCurve(5f, 8f), new ParticleSystem.MinMaxCurve(0.05f, 0.25f),
+                    new Color(smokeColor.r, smokeColor.g, smokeColor.b, 0.55f), space.max.y - 0.05f);
+            if (_puffs != null)
+            {
+                _puffs.transform.position = new Vector3(space.center.x, Mathf.Min(LayerBottom + 0.35f, space.max.y - 0.3f), space.center.z);
+                float area = Mathf.Clamp01(space.size.x * space.size.z / 110f);
+                SmokePuffs.SetRate(_puffs, Thickness > 0.05f ? Mathf.Lerp(8f, 46f, Thickness) * Mathf.Max(0.35f, area) : 0f);
             }
 
             if (_head == null)

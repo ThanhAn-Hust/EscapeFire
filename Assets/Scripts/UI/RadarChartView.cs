@@ -8,10 +8,8 @@ namespace EscapeFire.UI
     /// <summary>5-axis skill radar drawn with LineRenderers (world space, sits next to the AAR scorecard).</summary>
     public class RadarChartView : MonoBehaviour
     {
-        private static readonly string[] LABELS =
-        {
-            "Phát hiện rủi ro", "Chọn bình", "Khom lưng", "Xử lý dị thường", "Chịu áp lực"
-        };
+        // risk detection, extinguisher choice, keeping low, handling the unexpected, working under stress
+        private static readonly string[] LABELS = { "eye", "extinguisher", "crouch", "warn", "heart" };
 
         [SerializeField] private float radius = 0.35f;
         [SerializeField] private Color gridColor = new Color(1f, 1f, 1f, 0.25f);
@@ -39,8 +37,10 @@ namespace EscapeFire.UI
                 go.transform.SetParent(transform, false);
                 go.transform.localPosition = Axis(i) * (radius * 1.25f);
                 var tmp = go.GetComponent<TextMeshPro>();
-                tmp.text = $"{LABELS[i]}\n{values[i] * 100f:F0}%";
-                tmp.fontSize = 0.35f;
+                Pictogram.Quad(go.transform, "Icon", LABELS[i], Color.white, new Vector3(0f, 0.04f, 0f), Vector2.one * 0.085f, 3);
+                tmp.margin = new Vector4(0f, 0.075f, 0f, 0f);
+                tmp.text = $"{values[i] * 100f:F0}%";
+                tmp.fontSize = 0.4f;
                 tmp.alignment = TextAlignmentOptions.Center;
                 tmp.rectTransform.sizeDelta = new Vector2(0.4f, 0.12f);
             }

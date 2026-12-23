@@ -18,7 +18,7 @@ namespace EscapeFire.NPC
         [SerializeField] private ElevatorTrap elevator;
         [SerializeField] private Transform stairsDoor;       // where he goes when stopped
         [SerializeField] private Bounds triggerSpace;         // learner's head entering this wakes the scene up
-        [SerializeField] private float carArrivesAfter = 12f; // lift doors open 10 s after he starts pressing: a fair chance even while helping someone
+        [SerializeField] private float carArrivesAfter = 24f; // lift doors open 22 s after he starts pressing: the hall is 9 m long, a fair chance even while helping someone
         [SerializeField] private float reach = 0.3f;
         [SerializeField] private float walkSpeed = 1.3f;
         [SerializeField] private string displayName = "Minh";
@@ -32,6 +32,8 @@ namespace EscapeFire.NPC
         public bool Active => _state != State.Waiting;
         public bool Stopped => _state == State.Stopped || _state == State.Gone;
         public bool Trapped => _state == State.Trapped;
+        /// <summary>He has left this floor by the stairs.</summary>
+        public bool Gone => _state == State.Gone;
         public bool InBuilding => _state != State.Gone;
         public Vector3 ShoulderPoint => _shoulder != null ? _shoulder.position : transform.position + Vector3.up * 1.35f;
 
@@ -53,6 +55,7 @@ namespace EscapeFire.NPC
             foreach (var t in GetComponentsInChildren<Transform>()) // the shown model
                 if (t.name == "Shoulder_R") { _shoulder = t; break; }
             _walk = GetComponentInChildren<ProceduralWalk>();
+            if (_walk == null) _walk = gameObject.AddComponent<ProceduralWalk>(); // without it he glides
             _pose = GetComponent<NpcBodyPose>();
             if (_pose == null) _pose = gameObject.AddComponent<NpcBodyPose>();
             SetVisible(false);
@@ -114,12 +117,15 @@ namespace EscapeFire.NPC
                     {
                         if (!WalkTo(_hoa.transform.position, 0.8f)) break;
                         _withHoa = true;
+                        // stands on her left, facing the stairs, an arm round her back
+                        if (_walk != null) _walk.RightHold = new ArmHold(18f, 48f, -30f);
                         _hoa.HandOverTo(transform, stairsDoor);
                         Say($"[{displayName}] Hoa, bám vào mình! Mình dìu bạn xuống thang bộ.");
-                        walkSpeed = 0.6f; // her pace
+                        walkSpeed = 0.55f; // her pace
                         break;
                     }
-                    if (stairsDoor == null || WalkTo(stairsDoor.position)) { _state = State.Gone; SetVisible(false); }
+                    if (_withHoa && _hoa.NeedsAMoment) { TurnTo(stairsDoor); break; }
+                    LeaveByTheStairs();
                     break;
             }
         }
@@ -130,6 +136,30 @@ namespace EscapeFire.NPC
             _pose.Set(BodyPose.None, 0.3f);
             foreach (var n in FindObjectsByType<NPCSimulator>(FindObjectsSortMode.None)) if (n.Role == NPCRole.HoaFaint) _hoa = n;
             Debug.Log($"[NPC] {displayName} stopped; Hoa {(_hoa == null ? "not found" : $"waiting={_hoa.WaitingForHelp} active={_hoa.gameObject.activeInHierarchy} rescued={_hoa.IsRescued} at {_hoa.transform.position}")}");
+        }
+
+        /// <summary>To the stairs door, through it, and down (off this floor).</summary>
+        private void LeaveByTheStairs()
+        {
+            if (stairsDoor == null) { Leave(); return; }
+            Vector3 through = stairsDoor.position + stairsDoor.forward * 1.3f;
+            Vector3 gap = stairsDoor.position - transform.position; gap.y = 0f;
+            if (gap.magnitude < 1.7f && stairsDoor.TryGetComponent<PushBarDoor>(out var door)) door.OpenFor(2.5f);
+            if (WalkTo(through)) Leave();
+        }
+
+        private void Leave()
+        {
+            _state = State.Gone;
+            SetVisible(false);
+            if (_withHoa) _hoa.LeaveFloor();
+        }
+
+        private void TurnTo(Transform target)
+        {
+            if (target == null) return;
+            Vector3 d = target.position - transform.position; d.y = 0f;
+            if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(d), 3f * Time.deltaTime);
         }
 
         private bool WalkTo(Vector3 target, float arrive = 0.3f)

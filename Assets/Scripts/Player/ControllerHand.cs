@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using EscapeFire.Interactions;
 
 namespace EscapeFire.Player
@@ -38,6 +39,13 @@ namespace EscapeFire.Player
         [SerializeField] private float curlSign = 1f;
 
         private Transform _visual;
+        private Transform _pokePoint;
+        private LineRenderer _pointerRay;
+        private RayGrab _rayGrab;
+        private Material _pointerRayMat;
+        private Transform _pointerDot;
+        private Renderer _pointerDotRenderer;
+        private MaterialPropertyBlock _dotColor;
         private readonly FingerChain[] _chains = new FingerChain[5];
         private readonly HashSet<Collider> _ignoredColliders = new HashSet<Collider>();
         private readonly HashSet<Collider> _initialOverlaps = new HashSet<Collider>();
@@ -59,6 +67,9 @@ namespace EscapeFire.Player
             fingerIndex >= 0 && fingerIndex < _chains.Length && _chains[fingerIndex] != null
                 ? _chains[fingerIndex].LastCurlDegrees
                 : 0f;
+
+        /// <summary>Tip of the index finger as drawn; buttons are pressed with it.</summary>
+        public Transform IndexTip => _chains[1]?.Tip;
 
         public Vector3[] GetFingertipWorldPositions()
         {
@@ -117,6 +128,11 @@ namespace EscapeFire.Player
                     chain.Tip = chain.Bones[chain.Bones.Count - 1].bone;
             }
 
+            // The press point must be the fingertip the learner sees: the rig's own point sits ~7 cm from it (measured
+            // 16/12 after the first headset session), so touching a button with the visible finger did nothing.
+            var poke = GetComponentInChildren<XRPokeInteractor>(true);
+            if (poke != null && _chains[1].Tip != null) _pokePoint = poke.attachTransform;
+
             gripValue.action?.Enable();
             triggerValue.action?.Enable();
 
@@ -131,6 +147,45 @@ namespace EscapeFire.Player
                     if (c != null) _ignoredColliders.Add(c);
             }
             if (PhysicsHand.Collider != null) _ignoredColliders.Add(PhysicsHand.Collider);
+            SetupPointerRay();
+        }
+
+        private void SetupPointerRay()
+        {
+            var interactor = GetComponentInChildren<NearFarInteractor>(true);
+            if (interactor != null) _rayGrab = interactor.gameObject.AddComponent<RayGrab>();
+            var rayGo = new GameObject(isLeft ? "EF_LeftRay" : "EF_RightRay");
+            rayGo.transform.SetParent(_visual, false);
+            _pointerRay = rayGo.AddComponent<LineRenderer>();
+            _pointerRay.useWorldSpace = true;
+            _pointerRay.positionCount = 2;
+            _pointerRay.startWidth = 0.006f;
+            _pointerRay.endWidth = 0.004f;
+            _pointerRay.numCapVertices = 4;
+            _pointerRay.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _pointerRay.receiveShadows = false;
+            var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader != null)
+            {
+                _pointerRayMat = new Material(shader);
+                _pointerRay.sharedMaterial = _pointerRayMat;
+            }
+            // a dot where the ray lands, so the learner sees what it points at
+            var dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            dot.name = "EF_RayDot";
+            Destroy(dot.GetComponent<Collider>());
+            _pointerDot = dot.transform;
+            _pointerDot.SetParent(rayGo.transform, false);
+            _pointerDotRenderer = dot.GetComponent<Renderer>();
+            _pointerDotRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _pointerDotRenderer.receiveShadows = false;
+            if (_pointerRayMat != null) _pointerDotRenderer.sharedMaterial = _pointerRayMat;
+            _dotColor = new MaterialPropertyBlock();
+        }
+
+        private void OnDestroy()
+        {
+            if (_pointerRayMat != null) Destroy(_pointerRayMat);
         }
 
         private static int BoneOrder(string name)
@@ -186,6 +241,39 @@ namespace EscapeFire.Player
                 chain.LastCurlDegrees = finalDeg;
                 ApplyChainCurl(chain, finalDeg);
             }
+            if (_pokePoint != null) _pokePoint.position = _chains[1].Tip.position;
+            UpdatePointerRay();
+        }
+
+        private void UpdatePointerRay()
+        {
+            if (_pointerRay == null || _visual == null) return;
+            // draw the ray that really selects (yellow = grip takes it / trigger clicks it), also while it holds and turns a thing
+            if (_rayGrab != null && (Grip <= 0.5f || _rayGrab.Held != null) && _rayGrab.TryGetRay(out Vector3 end, out bool onSomething, out bool usable))
+            {
+                DrawRay(_visual.position + _visual.forward * 0.08f, end, onSomething, usable);
+                return;
+            }
+            _pointerRay.enabled = false;
+            _pointerDotRenderer.enabled = false;
+        }
+
+        private void DrawRay(Vector3 from, Vector3 to, bool hitObj, bool isInteractable)
+        {
+            if (IndexTip != null) from = IndexTip.position; // out of the finger the learner sees, not the air above it
+            _pointerRay.enabled = true;
+            _pointerRay.SetPosition(0, from);
+            _pointerRay.SetPosition(1, to);
+            Color c0 = isInteractable ? new Color(1f, 0.72f, 0.1f, 1f) : new Color(0.25f, 0.7f, 1f, 0.95f);
+            Color c1 = isInteractable ? new Color(1f, 0.72f, 0.1f, 0.8f) : new Color(0.25f, 0.7f, 1f, 0.4f);
+            _pointerRay.startColor = c0;
+            _pointerRay.endColor = c1;
+            _pointerDotRenderer.enabled = hitObj;
+            if (!hitObj) return;
+            _pointerDot.position = to;
+            _pointerDot.localScale = Vector3.one * Mathf.Lerp(0.012f, 0.035f, Vector3.Distance(from, to) / 4.5f);
+            _dotColor.SetColor("_Color", c0);
+            _pointerDotRenderer.SetPropertyBlock(_dotColor);
         }
 
         private void ApplyChainCurl(FingerChain chain, float degrees)

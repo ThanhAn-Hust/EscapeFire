@@ -11,7 +11,7 @@ namespace EscapeFire.Generation
     /// <summary>
     /// Builds a playable drill room from a <see cref="ScenarioSpec"/> at runtime (plan V4.4): shell with door openings
     /// and short exit corridors, catalog furniture fitted to its footprint, the fire on the fire source, working
-    /// extinguishers beside the first exit, NPCs (an unconscious one can be Rautek-dragged), EXIT signs, a title board
+    /// extinguishers beside the first exit, NPCs (an unconscious one can be dragged to safety), EXIT signs, a title board
     /// and the learner at the start. Uses <see cref="LayoutSolver"/> (Tier-2 path check) — a spec whose layout fails is
     /// not built.
     /// </summary>

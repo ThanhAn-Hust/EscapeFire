@@ -147,7 +147,9 @@ namespace EscapeFire.Scenario
                     break;
 
                 case ScenarioPhase.Phase3_SmokeEvacuation:
-                    SetAIMentorGuidance("Lửa đã được khống chế! Khom người ra Cửa chính, đi THANG BỘ (không dùng thang máy) xuống điểm tập kết!");
+                    SetAIMentorGuidance(GameSession.Mode == TrainingMode.Guided
+                        ? "Lửa đã được khống chế! Khom người ra Cửa chính, đi THANG BỘ (không dùng thang máy) xuống điểm tập kết!"
+                        : "Lửa ở tủ server đã tắt."); // exam: what happened, not what to do
                     break;
 
                 case ScenarioPhase.Phase4_CompletedWin:
@@ -157,7 +159,7 @@ namespace EscapeFire.Scenario
                         string jsonReport = ScoringManager.Instance.ExportJSONReport();
                         Debug.Log($"[WIN] Telemetry Report:\n{jsonReport}");
                     }
-                    SetAIMentorGuidance("XUẤT SẮC! Bạn đã hoàn thành xuất sắc diễn tập PCCC và thoát hiểm an toàn!");
+                    SetAIMentorGuidance("Bạn đã ra ngoài an toàn. Cùng xem lại kết quả nhé."); // whether it went well is for the result room
                     break;
 
                 case ScenarioPhase.Phase5_GameOverFail:
@@ -200,7 +202,7 @@ namespace EscapeFire.Scenario
                 _hasFireBeenExtinguished = true;
                 if (ScoringManager.Instance != null)
                 {
-                    ScoringManager.Instance.AddScore(25, "Dập tắt hoàn toàn đám cháy tủ server bằng bình CO2");
+                    ScoringManager.Instance.AddScore(25, "Dập tắt hoàn toàn đám cháy tủ server");
                 }
                 SetPhase(ScenarioPhase.Phase3_SmokeEvacuation);
             }

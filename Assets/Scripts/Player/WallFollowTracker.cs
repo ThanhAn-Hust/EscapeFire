@@ -51,7 +51,7 @@ namespace EscapeFire.Player
             _last = p; _hasLast = true;
             v.y = 0f;
             if (v.magnitude < minWalkSpeed || !InSmoke(p)) return;
-            if (BothHandsOnVictim()) return; // Rautek drag: no hand free for the wall, not a fault (escorting leaves one free)
+            if (BothHandsOnVictim()) return; // dragging somebody: no hand free for the wall, not a fault (escorting leaves one free)
             if (FightingFire()) return; // carrying the extinguisher to the fire is not escaping: R10 is about the way out
 
             SecondsWalkingInSmoke += dt;
@@ -78,7 +78,7 @@ namespace EscapeFire.Player
 
         private static bool BothHandsOnVictim()
         {
-            foreach (var v in EscapeFire.NPC.VictimBody.All) if (v.IsDragged) return true;
+            foreach (var v in EscapeFire.NPC.VictimBody.All) if (v.IsHandled) return true;
             return false;
         }
 

@@ -15,8 +15,8 @@ namespace EscapeFire.EditorTools
     /// <summary>
     /// V3 — rescue and full evacuation props (plan Phần D V3), built on top of the V2 building:
     /// a sink with a quarter-turn tap and a towel in the lab (B.1-7), a radio on a wall dock with the address plate
-    /// for the 114 call (B.1-2), an unconscious victim (Nam) in the floor-3 corridor for the Rautek drag (B.1-11),
-    /// Minh panicking at the lift (B.1-14), the warden, report board and evacuees at the assembly point (B.1-15)
+    /// for the 114 call (B.1-2), an unconscious victim (Nam) in the floor-3 hall to drag into the stairwell (B.1-11), the stretcher team,
+    /// Minh panicking at the lift (B.1-14), the commander one reports to and the evacuees at the assembly point (B.1-15), fire engine, ambulance
     /// and the wall-follow tracker (B.1-12). Idempotent: rebuilds "[RESCUE_V3]".
     /// </summary>
     public static class RescueBuilder
@@ -26,7 +26,7 @@ namespace EscapeFire.EditorTools
         private const string PO = "Assets/PolygonOffice/Prefabs/Characters/";
 
         /// <summary>Stairwell A past the floor-3 fire door (landing + first flight): the protected space a victim is dragged into.</summary>
-        public static readonly Bounds StairwellALanding = new Bounds(new Vector3(0f, -0.25f, -14.875f), new Vector3(2.6f, 3.5f, 3.25f));
+        public static readonly Bounds StairwellALanding = new Bounds(new Vector3(0f, -0.25f, -15.275f), new Vector3(2.6f, 3.5f, 4.05f));
         // V6: he collapsed just before the stairwell A door, head towards it (dragged head first straight through)
         public static readonly Vector3 VictimHeels = new Vector3(0.3f, 0f, -11.15f);
 
@@ -51,9 +51,10 @@ namespace EscapeFire.EditorTools
             var call = new GameObject("Call114").AddComponent<Call114Dialogue>();
             call.transform.SetParent(root, false);
             call.Configure(radio);
-            Victim(root);
+            RescueTeamBuilder.Stretcher(root, Victim(root));
             Minh(root);
             RollCall(root, new Vector3(-7f, BuildingBuilder.GroundY, -23f));
+            RescueTeamBuilder.Vehicles(root);
             root.gameObject.AddComponent<WallFollowTracker>();
             // Teleport targets answer only the teleport ray: a hand gripping near the floor must not grab the floor.
             int fixedAreas = 0;
@@ -68,8 +69,16 @@ namespace EscapeFire.EditorTools
             log.Add($"teleport areas set to the Teleport layer: {fixedAreas}");
             BuildingDressing.Build(log); // V6 graphics: ceilings, frames, signs, facade, yard
             SoundSetup.Apply(log);       // V6 sound: fire, explosion, alarm bell, extinguishers, breaker
+            // weak as she is, her knees give way now and then: that must not tear her out of the hand at once
+            foreach (var e in Object.FindObjectsByType<EscortGrip>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                var so = new SerializedObject(e);
+                so.FindProperty("loseGripDistance").floatValue = 1.5f;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            ElectricsBuilder.Build(log);
             log.Add($"static-batched building pieces: {MarkStatic()}");
-            log.Add("V3: sink + tap + towel, radio + 114 dialogue, victim Nam (Rautek), Minh at the lift, roll call board, wall-follow tracker");
+            log.Add("V3: sink + tap + towel, radio + 114 dialogue, victim Nam, stretcher team, Minh at the lift, commander, fire engine, ambulance, wall-follow tracker");
         }
 
         /// <summary>
@@ -99,7 +108,8 @@ namespace EscapeFire.EditorTools
                     if (t.GetComponentInParent<PushBarDoor>() != null || t.GetComponentInParent<ElevatorTrap>() != null ||
                         t.GetComponentInParent<EscapeFire.Hazards.SmokeZone>() != null || t.GetComponentInParent<VictimBody>() != null ||
                         t.GetComponentInParent<PanicRunner>() != null || t.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRBaseInteractable>() != null ||
-                        t.GetComponentInParent<HingeGrab>() != null || t.GetComponentInParent<Rigidbody>() != null || t.name == "Layer")
+                        t.GetComponentInParent<HingeGrab>() != null || t.GetComponentInParent<Rigidbody>() != null || t.name == "Layer" ||
+                        t.GetComponentInParent<Animator>() != null || t.GetComponentInParent<StretcherTeam>() != null || t.GetComponentInParent<ArrivingVehicle>() != null)
                         continue;
                     GameObjectUtility.SetStaticEditorFlags(r.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
                     n++;
@@ -204,13 +214,13 @@ namespace EscapeFire.EditorTools
 
             BuildingBuilder.Box(dock, "AddressPlate", new Vector3(wallBase.x, 1.55f, wallBase.z + 0.11f), Quaternion.identity, new Vector3(0.7f, 0.36f, 0.015f), BuildingBuilder.Mat("EF_AddressRed", new Color(0.6f, 0.08f, 0.06f)), false);
             BuildingBuilder.Label(dock, "AddressText", new Vector3(wallBase.x, 1.55f, wallBase.z + 0.125f), Quaternion.Euler(0f, 180f, 0f), new Vector2(0.66f, 0.34f), 0.42f,
-                "<b>CHÁY GỌI 114</b>\nPhòng Lab 302 — Tầng 3 — Tòa B1\nĐHBK Hà Nội, số 1 Đại Cồ Việt\n<size=80%>Cầm bộ đàm sát miệng, giữ nút để nói</size>");
+                "<b>CHÁY GỌI 114</b>\nPhòng Lab 302 — Tầng 3 — Tòa B1\nĐHBK Hà Nội, số 1 Đại Cồ Việt\n<size=80%>Giữ NÚT ĐỎ để nói</size>");
             return r;
         }
 
         // ------------------------------------------------------------------ corridor: victim, Minh
 
-        private static GameObject Person(string prefab, string name, Transform parent)
+        internal static GameObject Person(string prefab, string name, Transform parent)
         {
             var model = LabSceneDresser.InstantiateNatural(PO + prefab, name, parent);
             if (model == null) return null;
@@ -221,12 +231,12 @@ namespace EscapeFire.EditorTools
             return model; // callers place it, then Pose() — the humanoid pose must be applied at the final placement
         }
 
-        private static void Pose(GameObject model)
+        internal static void Pose(GameObject model)
         {
             if (model != null) LabSceneDresser.ApplyStandingPose(model, new List<string>());
         }
 
-        private static void Victim(Transform root)
+        private static VictimBody Victim(Transform root)
         {
             var v = new GameObject("Victim_Nam").transform;
             v.SetParent(root, false);
@@ -246,24 +256,26 @@ namespace EscapeFire.EditorTools
             var chest = new GameObject("Chest").transform;
             chest.SetParent(tilt, false);
             chest.localPosition = new Vector3(0f, 0.12f, 1.38f);
-            v.gameObject.AddComponent<VictimBody>().Configure(tilt, chest, StairwellALanding, "Nam");
+            var body = v.gameObject.AddComponent<VictimBody>();
+            body.Configure(tilt, chest, StairwellALanding, "Nam");
+            return body;
         }
 
         private static void Minh(Transform root)
         {
             var m = new GameObject("NPC_Minh_AtLift").transform;
             m.SetParent(root, false);
-            m.SetPositionAndRotation(new Vector3(-2.35f, 0f, -11.45f), Quaternion.LookRotation(Vector3.left));
+            m.SetPositionAndRotation(BuildingBuilder.LiftDoor + new Vector3(0.65f, 0f, -0.95f), Quaternion.LookRotation(Vector3.left));
             var model = Person("SM_Chr_Developer_Male_01.prefab", "Person_Visual", m);
             if (model != null) LabSceneDresser.PlaceOnSurface(model, m.position);
             Pose(model);
             var lift = Object.FindFirstObjectByType<ElevatorTrap>();
             var building = GameObject.Find("[BUILDING_V2]");
             var stairs = building != null ? building.transform.Find("StairwellB/FireDoor_F3") : null; // A is for Nam's drag
-            m.gameObject.AddComponent<PanicRunner>().Configure(lift, stairs, new Bounds(new Vector3(0f, 1.2f, -10.2f), new Vector3(6f, 3f, 6f)));
+            m.gameObject.AddComponent<PanicRunner>().Configure(lift, stairs, new Bounds(new Vector3(0f, 1.2f, -10.2f), new Vector3(BuildingBuilder.HallHalf * 2f, 3f, 6f)));
         }
 
-        // ------------------------------------------------------------------ assembly point: warden, report board, evacuees
+        // ------------------------------------------------------------------ assembly point: commander, evacuees, Hoa being looked after
 
         private static void RollCall(Transform root, Vector3 p)
         {
@@ -272,32 +284,42 @@ namespace EscapeFire.EditorTools
             var group = new GameObject("RollCall").transform;
             group.SetParent(root, false);
 
-            var warden = Person("SM_Chr_Security_Male_01.prefab", "Warden", group);
-            if (warden != null)
-            {
-                warden.transform.rotation = Quaternion.LookRotation(Vector3.forward);
-                LabSceneDresser.PlaceOnSurface(warden, p + new Vector3(1.3f, 0f, -1.4f));
-                Pose(warden);
-            }
-            Evacuee(group, "SM_Chr_Business_Female_01.prefab", "Evacuee_1", p + new Vector3(-1.6f, 0f, -0.6f), 30f);
-            Evacuee(group, "SM_Chr_Cleaner_Male_01.prefab", "Evacuee_2", p + new Vector3(-1.9f, 0f, 0.4f), 60f);
-            var hoa = Evacuee(group, "SM_Chr_Developer_Female_01.prefab", "Hoa_AtAssembly", p + new Vector3(-1.0f, 0f, -1.4f), 10f);
-            var minh = Evacuee(group, "SM_Chr_Developer_Male_01.prefab", "Minh_AtAssembly", p + new Vector3(1.9f, 0f, 0.5f), -60f);
+            var commander = RescueTeamBuilder.Commander(group, p + new Vector3(0.4f, 0f, -1.7f));
+            Evacuee(group, "SM_Chr_Business_Female_01.prefab", "Evacuee_1", p + new Vector3(-2.1f, 0f, 0.5f), 110f);
+            Evacuee(group, "SM_Chr_Business_Male_02.prefab", "Evacuee_2", p + new Vector3(-2.7f, 0f, -0.2f), 80f);
+            Evacuee(group, "SM_Chr_Developer_Female_02.prefab", "Evacuee_3", p + new Vector3(-3.6f, 0f, 0.9f), 60f);
 
-            // report board on a stand, facing the learner coming from the building (+z side)
-            var board = new GameObject("ReportBoard").transform;
-            board.SetParent(group, false);
-            Vector3 b = p + new Vector3(0f, 0f, -1.2f);
-            var face = Quaternion.Euler(0f, 180f, 0f); // labels readable from +z
-            var post = BuildingBuilder.Mat("EF_Rail", new Color(0.75f, 0.75f, 0.78f), 0.7f, 0.9f);
-            BuildingBuilder.Box(board, "Stand", b + Vector3.up * 0.6f, Quaternion.identity, new Vector3(0.06f, 1.2f, 0.06f), post, true);
-            BuildingBuilder.Box(board, "Panel", b + new Vector3(0f, 1.35f, 0f), Quaternion.identity, new Vector3(0.9f, 0.75f, 0.03f), BuildingBuilder.Mat("EF_SignBlue", new Color(0.1f, 0.25f, 0.6f)), true);
-            BuildingBuilder.Label(board, "Question", b + new Vector3(0f, 1.63f, 0.02f), face, new Vector2(0.86f, 0.16f), 0.5f,
-                "<b>BÁO ĐỘI TRƯỞNG:</b> còn ai trong tòa nhà?");
-            Button(board, "Report_AllOut", b + new Vector3(0f, 1.47f, 0.025f), "ĐỦ NGƯỜI — không còn ai", new Color(0.2f, 0.6f, 0.3f), point.ReportAllOut);
-            Button(board, "Report_Stairwell", b + new Vector3(0f, 1.3f, 0.025f), "CÒN NGƯỜI — buồng thang A, tầng 3", new Color(0.8f, 0.5f, 0.1f), point.ReportStairwell);
-            Button(board, "Report_CorridorLift", b + new Vector3(0f, 1.13f, 0.025f), "CÒN NGƯỜI — hành lang / thang máy tầng 3", new Color(0.8f, 0.3f, 0.1f), point.ReportCorridorOrLift);
-            point.Configure(board.gameObject, hoa, minh);
+            // Hoa does not stand about: she sits on a blanket, a medic kneels by her
+            var hoa = new GameObject("Hoa_AtAssembly").transform;
+            hoa.SetParent(group, false);
+            Vector3 h = p + new Vector3(-1.9f, 0f, -1.7f);
+            hoa.position = h;
+            var blanket = BuildingBuilder.Mat("EF_BlanketGrey", new Color(0.45f, 0.5f, 0.56f), 0.05f);
+            BuildingBuilder.Box(hoa, "Blanket", h + new Vector3(0f, 0.012f, 0.1f), Quaternion.Euler(0f, 12f, 0f), new Vector3(1.3f, 0.024f, 1.7f), blanket, false);
+            Holding(hoa, "SM_Chr_Developer_Female_01.prefab", "Hoa", h + new Vector3(0f, 0.024f, -0.25f), 12f, BodyPose.SitSlumped);
+            var medic = Holding(hoa, "SM_Chr_Business_Female_03.prefab", "Medic", h + new Vector3(0.85f, 0f, 0.35f), 235f, BodyPose.KneelTending);
+            RescueTeamBuilder.Gear(medic.transform.GetChild(0).gameObject, "SuitMedic", new Color(0.96f, 0.96f, 0.94f), "Y TẾ");
+            BuildingBuilder.Box(hoa, "FirstAid", h + new Vector3(0.95f, 0.13f, -0.35f), Quaternion.Euler(0f, 30f, 0f), new Vector3(0.38f, 0.26f, 0.2f), BuildingBuilder.Mat("EF_VanRed", new Color(0.82f, 0.09f, 0.1f), 0.6f), false);
+            BuildingBuilder.Box(hoa, "FirstAidCross", h + new Vector3(0.95f, 0.13f, -0.35f), Quaternion.Euler(0f, 30f, 0f), new Vector3(0.14f, 0.04f, 0.204f), BuildingBuilder.Mat("EF_VanWhite", Color.white, 0.6f), false);
+            BuildingBuilder.Box(hoa, "FirstAidCross", h + new Vector3(0.95f, 0.13f, -0.35f), Quaternion.Euler(0f, 30f, 0f), new Vector3(0.04f, 0.14f, 0.204f), BuildingBuilder.Mat("EF_VanWhite", Color.white, 0.6f), false);
+            var minh = Evacuee(group, "SM_Chr_Developer_Male_01.prefab", "Minh_AtAssembly", p + new Vector3(-2.9f, 0f, -1.6f), 80f);
+            point.Configure(commander, hoa.gameObject, minh);
+        }
+
+        /// <summary>Somebody who takes a pose of <see cref="NpcBodyPose"/> when the scene runs.</summary>
+        private static GameObject Holding(Transform parent, string prefab, string name, Vector3 at, float yaw, BodyPose pose)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            t.SetPositionAndRotation(at, Quaternion.Euler(0f, yaw, 0f));
+            var model = Person(prefab, "Person_Visual", t);
+            if (model != null)
+            {
+                LabSceneDresser.PlaceOnSurface(model, at);
+                Pose(model);
+            }
+            t.gameObject.AddComponent<HoldsPose>().Configure(pose);
+            return t.gameObject;
         }
 
         private static GameObject Evacuee(Transform parent, string prefab, string name, Vector3 at, float yaw)
@@ -308,17 +330,6 @@ namespace EscapeFire.EditorTools
             LabSceneDresser.PlaceOnSurface(e, at);
             Pose(e);
             return e;
-        }
-
-        private static void Button(Transform parent, string name, Vector3 pos, string text, Color color, UnityEngine.Events.UnityAction onPress)
-        {
-            var btn = BuildingBuilder.Box(parent, name, pos, Quaternion.identity, new Vector3(0.8f, 0.13f, 0.03f), BuildingBuilder.Mat("EF_Btn_" + name, color), true);
-            BuildingBuilder.Label(btn.transform.parent, name + "_Text", pos + new Vector3(0f, 0f, 0.017f), Quaternion.Euler(0f, 180f, 0f), new Vector2(0.78f, 0.12f), 0.42f, "<b>" + text + "</b>");
-            var si = btn.AddComponent<XRSimpleInteractable>();
-            var poke = btn.AddComponent<PokeAction>();
-            UnityEventTools.AddVoidPersistentListener(si.selectEntered, poke.Press);
-            UnityEventTools.AddVoidPersistentListener(poke.OnPressed, onPress);
-            RigRealismSetup.MakePokeable(si, Vector3.back, 0.009f);
         }
     }
 }

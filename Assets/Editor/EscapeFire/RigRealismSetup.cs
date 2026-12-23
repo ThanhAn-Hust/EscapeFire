@@ -120,37 +120,40 @@ namespace EscapeFire.EditorTools
 
         // ------------------------------------------------------------------ V0.6 breaker panel
 
+        /// <summary>Window glass, but hardly tinted: what is behind it must be recognised.</summary>
+        private static Material ClearGlass()
+        {
+            const string path = "Assets/Settings/EF_ClearGlass.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m != null) return m;
+            m = new Material(BuildingBuilder.Mat("EF_WindowGlass", new Color(0.62f, 0.78f, 0.86f, 0.28f), 0.95f));
+            m.SetColor("_BaseColor", new Color(0.85f, 0.93f, 0.96f, 0.08f));
+            m.SetFloat("_Smoothness", 0.6f);
+            AssetDatabase.CreateAsset(m, path);
+            return m;
+        }
+
         /// <summary>
         /// B.1-3: a hinged metal panel door in front of the breakers, and a real lever behind it: ON tilted up,
         /// OFF tilted down, 70 deg travel; pulled past 85 % it latches OFF. Released earlier it springs back.
         /// The old "select = toggle" shortcut is removed.
         /// </summary>
-        private static void SetupBreakerPanel(List<string> log)
+        internal static void SetupBreakerPanel(List<string> log)
         {
             var breaker = Object.FindFirstObjectByType<CircuitBreakerSwitch>(FindObjectsInactive.Include);
             if (breaker == null) return;
             Transform zone = breaker.transform;
-            var oldHandle = zone.Find("Aptomat_Switch_Handle");
-            bool any = false;
-            Bounds b = new Bounds(zone.position, Vector3.one * 0.4f);
-            foreach (var r in zone.GetComponentsInChildren<Renderer>(true))
-            {
-                if (oldHandle != null && r.transform.IsChildOf(oldHandle)) continue;
-                if (r.transform.name.StartsWith("EF_")) continue;
-                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
-            }
-            Vector3 intoWall = IntoWall(zone.position);
+            // the box itself is built by ElectricsBuilder on the same frame: wall, height, width, depth
+            var (wall, intoWall, along) = ElectricsBuilder.BoxFrame(zone);
             Vector3 outOfWall = -intoWall;
-            Vector3 along = Vector3.Cross(Vector3.up, intoWall).normalized; // horizontal, parallel to the wall
-            float frontOffset = Vector3.Dot(b.center - zone.position, outOfWall) + Mathf.Abs(Vector3.Dot(b.extents, outOfWall));
-            Vector3 front = zone.position + outOfWall * frontOffset; // panel face, in front of the zone pivot
-            front.y = b.center.y;
-            float width = Mathf.Abs(Vector3.Dot(b.size, along)), height = b.size.y;
-
-            if (oldHandle != null)
+            float width = ElectricsBuilder.BoxWidth, height = ElectricsBuilder.BoxHeight, depth = ElectricsBuilder.BoxDepth;
+            var plate = zone.GetComponent<BoxCollider>(); // only the back of the box is solid: a hand has to get in
+            if (plate != null)
             {
-                foreach (var r in oldHandle.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
-                foreach (var c in oldHandle.GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                Vector3 size = Vector3.Max(new Vector3(0.02f, height, 0.02f), new Vector3(Mathf.Abs(along.x), 0f, Mathf.Abs(along.z)) * width + new Vector3(Mathf.Abs(intoWall.x), 0f, Mathf.Abs(intoWall.z)) * 0.06f);
+                Vector3 c = zone.InverseTransformVector(size);
+                plate.size = new Vector3(Mathf.Abs(c.x), Mathf.Abs(c.y), Mathf.Abs(c.z));
+                plate.center = zone.InverseTransformPoint(wall + outOfWall * 0.03f);
             }
             foreach (var si in zone.GetComponents<XRSimpleInteractable>()) si.enabled = false;
 
@@ -158,15 +161,22 @@ namespace EscapeFire.EditorTools
             var black = Mat("EF_LeverBlack", new Color(0.05f, 0.05f, 0.05f), 0.4f);
             var red = Mat("EF_LeverRed", new Color(0.75f, 0.08f, 0.06f), 0.4f);
 
-            // Panel door: hinge on one vertical edge, swings out into the room.
+            // Glass door in a steel frame: the red lever behind it is seen from across the room. Hinged on one edge, swings out.
+            var glass = ClearGlass();
             var doorHinge = Child(zone, "EF_PanelDoorHinge");
-            doorHinge.position = front + outOfWall * 0.04f - along * (width * 0.5f);
+            doorHinge.position = wall + outOfWall * (depth + 0.008f) - along * (width * 0.5f);
             doorHinge.rotation = Quaternion.LookRotation(along, Vector3.up);
             ClearChildren(doorHinge);
-            Prim(PrimitiveType.Cube, "EF_PanelDoorLeaf", doorHinge, new Vector3(0f, 0f, width * 0.5f), Quaternion.identity, new Vector3(0.012f, height * 1.02f, width * 1.02f), metal);
-            Prim(PrimitiveType.Cube, "EF_PanelDoorKnob", doorHinge, new Vector3(-0.02f, 0f, width * 0.9f), Quaternion.identity, new Vector3(0.03f, 0.06f, 0.02f), black);
+            const float rim = 0.045f;
+            Prim(PrimitiveType.Cube, "EF_PanelDoorLeaf", doorHinge, new Vector3(0f, 0f, width * 0.5f), Quaternion.identity, new Vector3(0.006f, height - rim, width - rim), glass);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                Prim(PrimitiveType.Cube, "EF_PanelDoorRim", doorHinge, new Vector3(0f, s * (height - rim) * 0.5f, width * 0.5f), Quaternion.identity, new Vector3(0.016f, rim, width), metal);
+                Prim(PrimitiveType.Cube, "EF_PanelDoorRim", doorHinge, new Vector3(0f, 0f, width * 0.5f + s * (width - rim) * 0.5f), Quaternion.identity, new Vector3(0.016f, height, rim), metal);
+            }
+            Prim(PrimitiveType.Cube, "EF_PanelDoorKnob", doorHinge, new Vector3(-0.02f, 0f, width * 0.93f), Quaternion.identity, new Vector3(0.03f, 0.13f, 0.022f), black);
             var doorGrab = Child(doorHinge, "GrabPoint");
-            doorGrab.localPosition = new Vector3(-0.03f, 0f, width * 0.9f);
+            doorGrab.localPosition = new Vector3(-0.03f, 0f, width * 0.93f);
             var door = doorHinge.GetComponent<HingeGrab>();
             if (door == null) door = doorHinge.gameObject.AddComponent<HingeGrab>();
             // Positive rotation about up turns the free edge (local +Z) out of the wall?
@@ -176,17 +186,18 @@ namespace EscapeFire.EditorTools
 
             // Lever behind the door: arm sticks out of the panel, tilted up (ON); rotates about the along-wall axis.
             var leverPivot = Child(zone, "EF_BreakerLever");
-            leverPivot.position = front + outOfWall * 0.015f;
+            leverPivot.position = wall + outOfWall * 0.095f;
             leverPivot.rotation = Quaternion.LookRotation(outOfWall, Vector3.up);
             leverPivot.localRotation = leverPivot.localRotation * Quaternion.identity;
             ClearChildren(leverPivot);
             var arm = Child(leverPivot, "Arm");
             arm.localPosition = Vector3.zero;
             arm.localRotation = Quaternion.Euler(-35f, 0f, 0f); // tilted up = ON
-            Prim(PrimitiveType.Cube, "EF_LeverBody", arm, new Vector3(0f, 0f, 0.035f), Quaternion.identity, new Vector3(0.025f, 0.02f, 0.07f), black);
-            Prim(PrimitiveType.Cube, "EF_LeverTip", arm, new Vector3(0f, 0f, 0.07f), Quaternion.identity, new Vector3(0.03f, 0.025f, 0.02f), red);
+            Prim(PrimitiveType.Cube, "EF_LeverHub", leverPivot, Vector3.zero, Quaternion.identity, new Vector3(0.09f, 0.05f, 0.04f), black);
+            Prim(PrimitiveType.Cube, "EF_LeverBody", arm, new Vector3(0f, 0f, 0.065f), Quaternion.identity, new Vector3(0.034f, 0.022f, 0.13f), red);
+            Prim(PrimitiveType.Cube, "EF_LeverTip", arm, new Vector3(0f, 0f, 0.125f), Quaternion.identity, new Vector3(0.13f, 0.034f, 0.03f), red); // cross bar for the whole hand
             var tip = Child(arm, "GrabPoint");
-            tip.localPosition = new Vector3(0f, 0f, 0.07f);
+            tip.localPosition = new Vector3(0f, 0f, 0.12f);
             var lever = leverPivot.GetComponent<HingeGrab>();
             if (lever == null) lever = leverPivot.gameObject.AddComponent<HingeGrab>();
             // Pitching the pivot about its local X turns the arm from up (ON) to down (OFF): +70 deg.

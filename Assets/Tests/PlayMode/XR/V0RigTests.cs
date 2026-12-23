@@ -11,7 +11,7 @@ namespace EscapeFire.Tests.PlayMode.XR
     public class V0RigTests : XRSceneTest
     {
         [UnityTest]
-        public IEnumerator NearOnly_PointingFromAfar_CannotPressCallPoint()
+        public IEnumerator PointingFromAfar_WithoutAPress_DoesNotRaiseAlarm()
         {
             yield return LoadLab();
             var alarm = Object.FindFirstObjectByType<FireAlarmButton>();
@@ -20,14 +20,9 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return StandAt(eye, b);
             Quaternion aim = Quaternion.LookRotation(b - (eye + new Vector3(0.2f, -0.3f, -0.3f)));
             yield return Xr.MoveHand(Hand.Right, eye + new Vector3(0.2f, -0.3f, -0.3f), aim, 0.3f);
-            Xr.Grip(Hand.Right, true);
-            Xr.Trigger(Hand.Right, 1f);
-            yield return Xr.Wait(0.4f);
-            Xr.Grip(Hand.Right, false);
-            Xr.Trigger(Hand.Right, 0f);
-            yield return Xr.Wait(0.2f);
+            yield return Xr.Wait(0.6f); // pointing + a fresh press does raise it: V0CallPointTests.Point_FromAfar_AndTrigger_RaisesAlarm
             Shot("far_point_no_press");
-            Assert.IsFalse(alarm.IsActivated, "a call point is pressed by hand, not with a laser from 1.5 m");
+            Assert.IsFalse(alarm.IsActivated, "a ray resting on the switch is not a press");
         }
 
         [UnityTest]

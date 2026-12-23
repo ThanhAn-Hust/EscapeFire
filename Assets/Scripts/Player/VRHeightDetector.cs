@@ -27,6 +27,8 @@ namespace EscapeFire.Player
         public float EffectiveThreshold => CrouchRules.ComputeThreshold(GameSession.CalibratedHeight, crouchThresholdHeight);
         public Transform HeadTransform => headTransform;
 
+        private Unity.XR.CoreUtils.XROrigin _origin;
+
         public bool IsCrouching { get; private set; }
         public float CurrentHeight { get; private set; }
 
@@ -44,7 +46,10 @@ namespace EscapeFire.Player
         {
             if (headTransform != null)
             {
-                UpdateHeight(headTransform.localPosition.y);
+                // height above the play-space floor. The camera's local height misses the rig's camera offset when the
+                // device reports no floor (simulator): then a standing player counted as crouching all the time.
+                if (_origin == null) _origin = headTransform.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>();
+                UpdateHeight(_origin != null ? _origin.CameraInOriginSpaceHeight : headTransform.localPosition.y);
             }
         }
 

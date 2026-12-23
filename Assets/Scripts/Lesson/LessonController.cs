@@ -14,6 +14,10 @@ namespace EscapeFire.Lesson
         [SerializeField] private LessonStation[] stations = new LessonStation[0];
         [SerializeField] private TMP_Text progressBoard;
         [SerializeField] private GameObject continueButton;
+        [Tooltip("A station appears when the one before it is finished.")]
+        [SerializeField] private bool revealStepByStep = true;
+
+        public bool RevealStepByStep { get => revealStepByStep; set => revealStepByStep = value; }
 
         public LessonStation[] Stations => stations;
         private readonly System.Collections.Generic.HashSet<LessonStation> _recorded = new System.Collections.Generic.HashSet<LessonStation>();
@@ -34,6 +38,8 @@ namespace EscapeFire.Lesson
             foreach (var s in stations)
             {
                 if (s == null) continue;
+                bool show = !revealStepByStep || s.IsComplete || !activeSet;
+                if (s.gameObject.activeSelf != show) s.gameObject.SetActive(show);
                 if (s.IsComplete)
                 {
                     done++;
@@ -54,7 +60,7 @@ namespace EscapeFire.Lesson
             {
                 progressBoard.text = AllDone
                     ? "<b>HOÀN THÀNH BÀI GIẢNG</b>\nẤn nút bên dưới để sang <b>Thực hành có hướng dẫn</b> trong phòng Lab."
-                    : $"<b>BÀI GIẢNG PCCC</b> — đã xong {done}/{stations.Length} trạm\nĐi lần lượt theo các trạm có đèn vàng.";
+                    : $"<b>BÀI GIẢNG PCCC</b> — đã xong {done}/{stations.Length} trạm\nLàm trạm có đèn vàng. Xong trạm này, trạm tiếp theo sẽ hiện ra.";
             }
         }
 

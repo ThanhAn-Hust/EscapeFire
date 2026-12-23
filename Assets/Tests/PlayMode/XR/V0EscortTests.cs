@@ -64,6 +64,12 @@ namespace EscapeFire.Tests.PlayMode.XR
             yield return TakeArm();
             Shot("taking_her_arm");
             Assert.IsTrue(_hoa.IsRescued, "taking her under the arm while crouched helps her up");
+            Assert.IsTrue(_hoa.IsRising, "she does not jump to her feet");
+            float t0 = Time.time;
+            for (; _hoa.IsRising; ) { Assert.Less(Time.time - t0, 8f, "she gets up"); yield return null; }
+            Debug.Log($"[Escort] on her feet after {Time.time - t0:F1} s");
+            Assert.Greater(Time.time - t0, 2f, "first on one knee, then slowly up");
+            Shot("on_her_feet");
             yield return WalkHand(new Vector3(0f, 0f, -2f), 0.6f);
             Vector3 side = Xr.HeadPosition + new Vector3(1.4f, 0.4f, 0.6f);
             Xr.LookAt(side, _hoa.transform.position + Vector3.up * 0.8f);

@@ -69,13 +69,13 @@ namespace EscapeFire.Player
 
         /// <summary>
         /// A hand gripping something low is not pulling on the floor: an object held by XRI, an unconscious victim held
-        /// under the arms (Rautek), a weak victim supported by the arm.
+        /// under the arms or rolled onto his side, a weak victim supported by the arm.
         /// </summary>
         private static bool HandBusy(ControllerHand hand)
         {
             var interactor = hand.GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor>();
             if (interactor != null && interactor.hasSelection) return true;
-            foreach (var v in EscapeFire.NPC.VictimBody.All) if (v.IsDragged) return true;
+            foreach (var v in EscapeFire.NPC.VictimBody.All) if (v.IsHandled) return true;
             foreach (var g in FindObjectsByType<EscapeFire.NPC.EscortGrip>(FindObjectsSortMode.None)) if (g.IsSupported) return true;
             return false;
         }

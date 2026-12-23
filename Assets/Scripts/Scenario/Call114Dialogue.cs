@@ -8,6 +8,8 @@ namespace EscapeFire.Scenario
     /// The 114 operator on the other end of the radio (plan Phần B.1-2): checks the caller's report with
     /// <see cref="Call114Checker"/>, asks back for whatever is missing (spoken by TTS when available, shown as a mentor
     /// line otherwise) and confirms when address, floor, what is burning and trapped people were all given.
+    /// Without speech recognition (no microphone, no STT key) the learner's press on the radio says the next of the four
+    /// items, shown as "[Bạn] ...", and the operator asks on, so the call can always be finished.
     /// </summary>
     public class Call114Dialogue : MonoBehaviour
     {
@@ -34,12 +36,40 @@ namespace EscapeFire.Scenario
         private void OnEnable()
         {
             if (radio == null) radio = FindFirstObjectByType<Radio>();
-            if (radio != null) radio.TranscriptHeard += Hear;
+            if (radio == null) return;
+            radio.TranscriptHeard += Hear;
+            radio.SpokeWithoutMic += SayNext;
         }
 
         private void OnDisable()
         {
-            if (radio != null) radio.TranscriptHeard -= Hear;
+            if (radio == null) return;
+            radio.TranscriptHeard -= Hear;
+            radio.SpokeWithoutMic -= SayNext;
+        }
+
+        /// <summary>Time to read the learner's line before the operator answers.</summary>
+        public const float AnswerDelay = 2.5f;
+        private bool _answering;
+
+        private void SayNext()
+        {
+            if (_checker.IsComplete || _answering) return;
+            foreach (var item in _checker.Missing)
+            {
+                StartCoroutine(SayThenHear(Call114Checker.Report(item)));
+                return;
+            }
+        }
+
+        private System.Collections.IEnumerator SayThenHear(string line)
+        {
+            _answering = true;
+            Started = true;
+            EventBus<MentorMessageEvent>.Publish(new MentorMessageEvent("[Bạn] " + line));
+            yield return new WaitForSeconds(AnswerDelay);
+            _answering = false;
+            Hear(line);
         }
 
         public void Hear(string transcript)
@@ -54,7 +84,7 @@ namespace EscapeFire.Scenario
                 return;
             }
             AskBacks++;
-            Reply(_checker.NextQuestion());
+            Reply(_checker.NextQuestion() + (SpeechServices.Input == null ? " (Giữ nút đỏ để trả lời)" : ""));
         }
 
         private void Reply(string text)
